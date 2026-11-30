@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#fff8ee">
+<meta name="theme-color" content="#fffcf7">
 <title>AlterMe · 我的提醒</title>
 <style>
-  :root{color-scheme:light;--paper:#fff8ee;--ink:#423021;--muted:#795e49;--line:#ead9c4;--accent:#895024;--red:#a24033;--card:#fffdfa;--card-radius:22px;--gutter:clamp(.875rem,4vw,1.5rem);--content-width:42.5rem;font-family:"PingFang SC","Microsoft YaHei",sans-serif}
+  :root{color-scheme:light;--paper:#fffcf7;--ink:#423021;--muted:#795e49;--line:#ead9c4;--accent:#895024;--red:#a24033;--card:#fffdfa;--card-radius:22px;--gutter:clamp(.875rem,4vw,1.5rem);--content-width:42.5rem;font-family:"PingFang SC","Microsoft YaHei",sans-serif}
   *{box-sizing:border-box}
-  body{margin:0;min-height:100vh;padding-block-start:env(safe-area-inset-top,0px);background:linear-gradient(180deg,#fff1db 0,var(--paper) 25rem);color:var(--ink)}
+  body{margin:0;min-height:100vh;padding-block-start:env(safe-area-inset-top,0px);background:linear-gradient(180deg,#fff7eb 0,var(--paper) 25rem);color:var(--ink)}
   button,input,select{font:inherit}
   button{cursor:pointer;color:inherit;touch-action:manipulation}
   button:active{opacity:.78}
@@ -27,7 +27,7 @@
   .count{font-size:12px;color:var(--muted);white-space:nowrap}
   .waterfall{display:flex;flex-direction:column;gap:14px}
   .reminder-row{scroll-margin-block-end:8rem;display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:8px}
-  .card{display:grid;grid-template-columns:max-content minmax(0,1fr);align-items:center;gap:14px;background:var(--card);border:1px solid var(--line);border-radius:var(--card-radius);padding:clamp(.625rem,2.7vw,1rem);min-width:0}
+  .card{display:grid;grid-template-columns:max-content minmax(0,1fr);align-items:center;gap:14px;background:linear-gradient(120deg,#fffefa 0%,#fff7df 57%,#ffedc4 100%);border:1px solid #efd7a9;border-radius:var(--card-radius);padding:clamp(.625rem,2.7vw,1rem);min-width:0}
   .swipe-area{position:relative;min-inline-size:0;border-radius:var(--card-radius);overflow:hidden;touch-action:pan-y}
   .swipe-delete{position:absolute;inset-block:0;inset-inline-start:0;width:max-content;min-inline-size:44px;padding-inline:1rem;border:0;background:var(--red);color:white;font-weight:650;visibility:hidden}
   .swipe-area[data-open] .swipe-delete,.swipe-area[data-dragging] .swipe-delete{visibility:visible}
