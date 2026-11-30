@@ -45,7 +45,37 @@ jobs:
           umask 077
           key="$RUNNER_TEMP/AuthKey_$ASC_KEY_ID.p8"
           trap 'rm -f "$key"' EXIT
-          printf '%s\n' "$ASC_KEY_P8" > "$key"
+          python3 - "$key" <<'PY'
+          import base64
+          import os
+          import pathlib
+          import re
+          import sys
+          import textwrap
+
+          pem = os.environ["ASC_KEY_P8"].lstrip("\ufeff").strip()
+          pem = pem.replace(r"\r\n", "\n").replace(r"\n", "\n")
+          match = re.fullmatch(
+              r"-----BEGIN PRIVATE KEY-----(.*?)-----END PRIVATE KEY-----",
+              pem,
+              re.DOTALL,
+          )
+          body = re.sub(r"\s+", "", match.group(1) if match else pem)
+          try:
+              if not base64.b64decode(body, validate=True):
+                  raise ValueError("empty key")
+          except ValueError:
+              sys.exit("ASC_KEY_P8 must contain the App Store Connect .p8 private key.")
+          wrapped = "\n".join(textwrap.wrap(body, 64))
+          pathlib.Path(sys.argv[1]).write_text(
+              f"-----BEGIN PRIVATE KEY-----\n{wrapped}\n-----END PRIVATE KEY-----\n",
+              encoding="ascii",
+          )
+          PY
+          if ! openssl pkey -in "$key" -noout >/dev/null 2>&1; then
+            echo "::error::ASC_KEY_P8 does not contain a readable PKCS#8 private key."
+            exit 1
+          fi
           auth=(-allowProvisioningUpdates -authenticationKeyPath "$key"
             -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
           archive="$RUNNER_TEMP/elert-me.xcarchive"
