@@ -363,8 +363,8 @@
   }
 
   function isPast(item, now) {
-    return !item.todo && (item.done || (item.repeat === "none" &&
-      Date.parse(item.alertDate + "T" + item.alertTime + ":00+08:00") <= now));
+    return item.done || (!item.todo && item.repeat === "none" &&
+      Date.parse(item.alertDate + "T" + item.alertTime + ":00+08:00") <= now);
   }
 
   function visible(item, now) {
