@@ -47,7 +47,7 @@ jobs:
           team="$(/usr/libexec/PlistBuddy -c 'Print :TeamIdentifier:0' "$plist")"
           uuid="$(/usr/libexec/PlistBuddy -c 'Print :UUID' "$plist")"
           app_id="$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:application-identifier' "$plist")"
-          [[ "$app_id" == "$team.app.shiji.reminders" || "$app_id" == "$team.*" ]]
+          [[ "$app_id" == "$team.com.lennywang1331.elertme" || "$app_id" == "$team.*" ]]
           /usr/libexec/PlistBuddy -c 'Print :ProvisionedDevices:0' "$plist" >/dev/null
           [[ "$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:get-task-allow' "$plist")" == "false" ]]
           for directory in "$HOME/Library/MobileDevice/Provisioning Profiles" "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"; do
