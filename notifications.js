@@ -1,4 +1,4 @@
-import { Capacitor } from "@capacitor/core";
+import { Capacitor, registerPlugin } from "@capacitor/core";
 import { LocalNotifications } from "@capacitor/local-notifications";
 import { syncAlarms } from "./alarms.js";
 
@@ -106,4 +106,19 @@ if (Capacitor.isNativePlatform()) {
       ? () => LocalNotifications.changeExactNotificationSetting()
       : undefined
   };
+}
+
+if (Capacitor.getPlatform() === "ios" && Capacitor.isPluginAvailable("ShijiCalendar")) {
+  const calendar = registerPlugin("ShijiCalendar");
+  let calendarQueue = Promise.resolve();
+  window.shijiCalendar = {
+    sync(events, askPermission) {
+      const work = calendarQueue.then(() => calendar.sync({ events, askPermission }));
+      calendarQueue = work.catch(() => {});
+      return work;
+    }
+  };
+} else if (Capacitor.getPlatform() === "android" && Capacitor.isPluginAvailable("ShijiAlarms")) {
+  const native = registerPlugin("ShijiAlarms");
+  window.shijiCalendarEditor = { open: event => native.openCalendar(event) };
 }

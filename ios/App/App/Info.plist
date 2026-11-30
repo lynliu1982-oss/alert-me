@@ -22,6 +22,10 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>NSCalendarsFullAccessUsageDescription</key>
+	<string>时记会在系统日历添加、更新和删除由时记创建的定时事件。</string>
+	<key>NSCalendarsUsageDescription</key>
+	<string>时记需要访问系统日历来同步定时事件。</string>
 	<key>NSAlarmKitUsageDescription</key>
 	<string>时记会在紧急提醒的指定时间响铃。</string>
 	<key>LSRequiresIPhoneOS</key>

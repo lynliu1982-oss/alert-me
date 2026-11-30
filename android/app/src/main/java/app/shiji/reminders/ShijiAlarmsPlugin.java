@@ -1,6 +1,9 @@
 package app.shiji.reminders;
 
 import android.app.NotificationManager;
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
+import android.provider.CalendarContract;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -16,6 +19,37 @@ import java.util.Set;
 
 @CapacitorPlugin(name = "ShijiAlarms")
 public class ShijiAlarmsPlugin extends Plugin {
+    @PluginMethod
+    public void openCalendar(PluginCall call) {
+        Long start = call.getLong("startsAt");
+        if (start == null) {
+            call.reject("缺少事件时间");
+            return;
+        }
+        Intent intent = new Intent(Intent.ACTION_INSERT, CalendarContract.Events.CONTENT_URI)
+                .putExtra(CalendarContract.Events.TITLE, call.getString("title"))
+                .putExtra(CalendarContract.Events.EVENT_LOCATION, call.getString("location"))
+                .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, start.longValue())
+                .putExtra(CalendarContract.EXTRA_EVENT_END_TIME, start + 1800000L);
+        String repeat = call.getString("repeat", "none");
+        String rule = switch (repeat) {
+            case "day" -> "DAILY";
+            case "week" -> "WEEKLY";
+            case "month" -> "MONTHLY";
+            case "year" -> "YEARLY";
+            default -> null;
+        };
+        if (rule != null) intent.putExtra(CalendarContract.Events.RRULE, "FREQ=" + rule);
+        getActivity().runOnUiThread(() -> {
+            try {
+                getActivity().startActivity(intent);
+                call.resolve();
+            } catch (ActivityNotFoundException error) {
+                call.reject("未找到系统日历", error);
+            }
+        });
+    }
+
     @PluginMethod
     public void sync(PluginCall call) {
         JSArray alarms = call.getArray("alarms", new JSArray());
