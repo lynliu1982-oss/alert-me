@@ -14,7 +14,8 @@
   button:active{opacity:.78}
   button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
   .shell,.dock-inner{inline-size:100%;max-inline-size:var(--content-width);margin-inline:auto;padding-inline:max(var(--gutter),env(safe-area-inset-left,0px)) max(var(--gutter),env(safe-area-inset-right,0px))}
-  header{padding:24px 0 16px;display:flex;align-items:center}
+  header{padding:24px 0 16px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+  .header-date{font-size:14px;font-weight:650;color:var(--accent);text-align:end;white-space:nowrap}
   .brand{display:flex;align-items:center;gap:10px;font-size:18px;font-weight:700;letter-spacing:.09em}
   .mark{display:grid;place-items:center;width:36px;height:36px;border-radius:13px;background:#f8d58a;color:#684420}
   svg{display:block;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
@@ -46,12 +47,13 @@
   .event-date{align-self:stretch;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:4px;min-inline-size:3.5rem;padding:7px 9px;border-radius:13px;background:#fbefdc;color:var(--accent);font-variant-numeric:tabular-nums;white-space:nowrap}
   .event-date strong{font-size:19px;letter-spacing:-.035em}
   .event-date span{color:var(--muted);font-size:12px}
-  .settings{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px;margin-top:5px;font-size:12px}
+  .card-body{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;column-gap:8px}
+  .settings{grid-column:1;margin-top:5px;font-size:12px}
   .schedule-settings{min-inline-size:0;display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px}
   .repeat{display:flex;align-items:center;white-space:nowrap}
   .repeat select{min-height:30px;padding:0 2px;background:transparent;border:0;color:var(--ink);font-size:12px}
   .alarm-toggle{justify-self:end;display:grid;place-items:center;width:48px;height:44px;border:1px solid transparent;border-radius:9px;background:none;color:var(--muted);padding:0}
-  .alarm-control{display:grid;justify-items:center;gap:2px;color:var(--muted);font-size:11px;white-space:nowrap}
+  .alarm-control{grid-column:2;grid-row:1 / span 2;align-self:start;display:grid;justify-items:center;gap:2px;color:var(--muted);font-size:11px;white-space:nowrap}
   .alarm-toggle svg{width:27px;height:27px}
   .alarm-toggle[aria-checked="true"]{border-color:#eed2c8;background:#ffe9df;color:var(--red)}
   .card[data-paused="true"] .alarm-toggle{opacity:.62}
@@ -116,6 +118,7 @@
 <div class="shell">
   <header>
     <div class="brand"><span class="mark"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 20a2 2 0 0 0 4 0"/></svg></span>AlterMe</div>
+    <time class="header-date" id="header-date"></time>
   </header>
   <main>
     <div class="toolbar">
@@ -174,6 +177,8 @@
   const dateFormat = new Intl.DateTimeFormat("en-CA", { timeZone, year:"numeric", month:"2-digit", day:"2-digit" });
   const clockFormat = new Intl.DateTimeFormat("en-GB", { timeZone, hour:"2-digit", minute:"2-digit", hourCycle:"h23" });
   const today = dateFormat.format(new Date());
+  const headerDate = document.querySelector("#header-date");
+  const headerDateFormat = new Intl.DateTimeFormat("zh-CN", { timeZone, month:"long", day:"numeric", weekday:"long" });
   const recurrence = { none:"一次性提醒", day:"每天", week:"每周", month:"每月", year:"每年" };
   const storageKey = "shiji-home-demo-v1";
   const cards = document.querySelector("#cards");
@@ -500,6 +505,8 @@
     closeSwipe = undefined;
     cards.replaceChildren();
     const now = Date.now();
+    headerDate.dateTime = dateFormat.format(now);
+    headerDate.textContent = headerDateFormat.format(now);
     const items = reminders.filter(item => visible(item, now)).sort((a, b) =>
       Number(Boolean(a.done)) - Number(Boolean(b.done)) ||
       Number(Boolean(a.paused)) - Number(Boolean(b.paused)) ||
@@ -520,7 +527,7 @@
         date.setAttribute("aria-label", "事件时间 " + item.date + " " + item.time);
         date.append(element("strong", "", shortDate(item.date)), element("span", "", item.time));
       }
-      const body = element("div");
+      const body = element("div", "card-body");
       const cardHeading = element("div", "card-heading");
       const heading = element("h2");
       const title = element("button", "title-button", item.title);
@@ -561,8 +568,8 @@
         scheduleSettings.append(repeat, timing);
         const alarmControl = element("div", "alarm-control");
         alarmControl.append(toggle, element("span", "", "添加至闹钟"));
-        settings.append(scheduleSettings, alarmControl);
-        body.append(settings);
+        settings.append(scheduleSettings);
+        body.append(settings, alarmControl);
       }
       card.append(date, body);
       const done = element("button", "done");
