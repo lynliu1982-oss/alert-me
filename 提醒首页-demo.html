@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#fff8ee">
-<title>时记 · 我的提醒</title>
+<title>AlterMe · 我的提醒</title>
 <style>
   :root{color-scheme:light;--paper:#fff8ee;--ink:#423021;--muted:#795e49;--line:#ead9c4;--accent:#895024;--red:#a24033;--card:#fffdfa;--card-radius:22px;--gutter:clamp(.875rem,4vw,1.5rem);--content-width:42.5rem;font-family:"PingFang SC","Microsoft YaHei",sans-serif}
   *{box-sizing:border-box}
@@ -19,9 +19,6 @@
   .mark{display:grid;place-items:center;width:36px;height:36px;border-radius:13px;background:#f8d58a;color:#684420}
   svg{display:block;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
   main{padding-bottom:145px}
-  .intro{position:relative;isolation:isolate;overflow:hidden;margin:0 0 20px;padding:clamp(23px,5vw,41px);border:1px solid #f0d7ae;border-radius:28px;background:radial-gradient(circle at 86% 39%,#ffffffb5 0 9%,#ffe3a9 10%,transparent 34%),linear-gradient(110deg,#fff5de,#ffdc9b)}
-  .date{font-size:14px;color:var(--accent);font-weight:650;letter-spacing:.04em;margin:0 0 8px}
-  h1{font-size:clamp(30px,7vw,48px);font-weight:730;letter-spacing:-.025em;margin:0;line-height:1.2}
   .toolbar{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:16px}
   .filters{display:flex;gap:3px;align-items:center;flex-wrap:wrap;padding:3px;background:#f9ebd9;border:1px solid #edddc9;border-radius:16px}
   .filter{border:1px solid transparent;background:transparent;padding:8px 12px;border-radius:12px;font-size:14px;color:var(--muted)}
@@ -99,7 +96,6 @@
   @media(max-width:540px){
     :root{--card-radius:18px}
     header{padding:19px 0 14px}
-    .intro{margin-bottom:14px;padding:22px 19px;border-radius:22px}
     .toolbar{gap:4px;margin-bottom:11px}
     .filter{padding:7px 8px;font-size:13px}
     .waterfall{gap:10px}
@@ -119,10 +115,9 @@
 <body>
 <div class="shell">
   <header>
-    <div class="brand"><span class="mark"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 20a2 2 0 0 0 4 0"/></svg></span>时记</div>
+    <div class="brand"><span class="mark"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 20a2 2 0 0 0 4 0"/></svg></span>AlterMe</div>
   </header>
   <main>
-    <div class="intro"><p class="date" id="today-label"></p><h1>我的提醒</h1></div>
     <div class="toolbar">
       <div class="filters" aria-label="筛选提醒">
         <button class="filter" type="button" data-filter="pending" aria-pressed="true">待提醒</button>
@@ -307,7 +302,7 @@
       })[result.alarm];
       const notificationMessage = ({
         scheduled: askPermission || alarmMessage ? "已安排系统通知。" : "",
-        permission: "未开启通知权限，可在系统设置中开启「时记」通知。",
+        permission: "未开启通知权限，可在系统设置中开启「AlterMe」通知。",
         inexact: "已安排普通通知，送达时间可能延迟。",
         empty: askPermission && !result.usedAlarm && !alarmMessage ? "没有安排在未来的提醒。" : ""
       })[result.notification];
@@ -326,7 +321,7 @@
     try {
       await notificationBridge.openExactSettings();
     } catch {
-      notificationStatus.textContent = "请在系统设置的「闹钟和提醒」中允许「时记」。";
+      notificationStatus.textContent = "请在系统设置的「闹钟和提醒」中允许「AlterMe」。";
     }
   });
   document.addEventListener("visibilitychange", () => {
@@ -881,9 +876,6 @@
     }
   });
 
-  document.querySelector("#today-label").textContent = new Intl.DateTimeFormat("zh-CN", {
-    timeZone, month:"long", day:"numeric", weekday:"long"
-  }).format(new Date());
   render();
   syncNotifications();
   syncCalendar();
