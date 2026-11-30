@@ -43,6 +43,16 @@ jobs:
         run: |
           set -euo pipefail
           umask 077
+          ASC_KEY_ID="$(printf '%s' "$ASC_KEY_ID" | tr -d '[:space:]')"
+          ASC_ISSUER_ID="$(printf '%s' "$ASC_ISSUER_ID" | tr -d '[:space:]')"
+          if [[ ! "$ASC_KEY_ID" =~ ^[[:alnum:]]+$ ]]; then
+            echo "::error::ASC_KEY_ID must contain only the Apple API Key ID."
+            exit 1
+          fi
+          if [[ ! "$ASC_ISSUER_ID" =~ ^[[:xdigit:]]{8}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{12}$ ]]; then
+            echo "::error::ASC_ISSUER_ID must contain the App Store Connect Issuer ID UUID."
+            exit 1
+          fi
           key="$RUNNER_TEMP/AuthKey_$ASC_KEY_ID.p8"
           trap 'rm -f "$key"' EXIT
           python3 - "$key" <<'PY'
