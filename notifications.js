@@ -1,0 +1,109 @@
+import { Capacitor } from "@capacitor/core";
+import { LocalNotifications } from "@capacitor/local-notifications";
+import { syncAlarms } from "./alarms.js";
+
+const maxPending = 60;
+const chinaOffset = 8 * 60 * 60 * 1000;
+const idBase = 1400000000;
+let queue = Promise.resolve();
+
+function notificationTimes(item, now) {
+  const date = new Date(item.alertDate + "T" + item.alertTime + ":00Z");
+  if (!Number.isFinite(date.valueOf())) return [];
+  const year = date.getUTCFullYear();
+  const month = date.getUTCMonth();
+  const day = date.getUTCDate();
+  const time = date.valueOf() - Date.UTC(year, month, day);
+  const times = [];
+  const upcoming = new Date(now + chinaOffset);
+  const daysElapsed = Math.floor((now + chinaOffset - date.valueOf()) / 86400000);
+  const monthsElapsed = (upcoming.getUTCFullYear() - year) * 12 + upcoming.getUTCMonth() - month;
+  const first = Math.max(0, ({
+    day: daysElapsed,
+    week: Math.floor(daysElapsed / 7),
+    month: monthsElapsed,
+    year: upcoming.getUTCFullYear() - year
+  })[item.repeat] ?? 0);
+
+  for (let offset = first; offset < first + 60 && times.length < 12; offset++) {
+    const targetMonth = month + (item.repeat === "month" ? offset : 0);
+    const targetYear = year + (item.repeat === "year" ? offset : 0);
+    const lastDay = new Date(Date.UTC(targetYear, targetMonth + 1, 0)).getUTCDate();
+    const dayOffset = item.repeat === "day" ? offset : item.repeat === "week" ? offset * 7 : 0;
+    const timestamp = Date.UTC(targetYear, targetMonth, Math.min(day, lastDay) + dayOffset) + time - chinaOffset;
+    if (timestamp > now) times.push(timestamp);
+    if (!["day", "week", "month", "year"].includes(item.repeat)) break;
+  }
+  return times;
+}
+
+async function sync(items, askPermission) {
+  const now = Date.now();
+  const active = items.filter(item => !item.example && !item.paused && !item.done);
+  const occurrences = active.flatMap(item =>
+    notificationTimes(item, now).map(at => ({ item, at }))
+  ).sort((a, b) => a.at - b.at);
+  const android = Capacitor.getPlatform() === "android";
+  let permission = await LocalNotifications.checkPermissions();
+  if (android && occurrences.length && askPermission && permission.display !== "granted") {
+    permission = await LocalNotifications.requestPermissions();
+  }
+  const alarm = await syncAlarms(occurrences, active, askPermission);
+  const planned = occurrences.filter(({ item, at }) => !alarm.scheduled.has(item.id + ":" + at));
+  if (!android && planned.length && askPermission && permission.display !== "granted") {
+    permission = await LocalNotifications.requestPermissions();
+  }
+  const status = notification => ({
+    notification,
+    alarm: alarm.state,
+    usedAlarm: alarm.scheduled.size > 0
+  });
+
+  const pending = (await LocalNotifications.getPending()).notifications
+    .filter(({ id }) => id >= idBase && id < idBase + maxPending);
+  const canSchedule = planned.length > 0 && permission.display === "granted";
+  const exact = !android || (canSchedule &&
+    (await LocalNotifications.checkExactNotificationSetting()).exact_alarm === "granted");
+  const notifications = canSchedule
+    ? planned.filter(({ at }) => at > Date.now()).slice(0, maxPending).map(({ item, at }, index) => ({
+        id: idBase + index,
+        title: item.title,
+        body: item.location ? "地点：" + item.location : "到提醒时间了",
+        extra: { at, exact },
+        foreground: true,
+        isExactNotification: exact,
+        schedule: { at: new Date(at), allowWhileIdle: true }
+      }))
+    : [];
+  const unchanged = new Set();
+  const obsolete = pending.filter(current => {
+    const desired = notifications[current.id - idBase];
+    if (desired && current.title === desired.title && current.body === desired.body &&
+        current.extra?.at === desired.extra.at && current.extra?.exact === desired.extra.exact) {
+      unchanged.add(current.id);
+      return false;
+    }
+    return true;
+  });
+  if (obsolete.length) await LocalNotifications.cancel({ notifications: obsolete.map(({ id }) => ({ id })) });
+  if (!planned.length) return status("empty");
+  if (!canSchedule) return status("permission");
+  if (!notifications.length) return status("empty");
+  const missing = notifications.filter(({ id }) => !unchanged.has(id));
+  const result = missing.length ? await LocalNotifications.schedule({ notifications: missing }) : {};
+  return status(exact && !result.warning ? "scheduled" : "inexact");
+}
+
+if (Capacitor.isNativePlatform()) {
+  window.shijiNotifications = {
+    sync(items, askPermission = false) {
+      const snapshot = items.map(item => ({ ...item }));
+      const work = queue.then(() => sync(snapshot, askPermission));
+      queue = work.catch(() => {});
+      return work;
+    },
+    openExactSettings: Capacitor.getPlatform() === "android"
+      ? () => LocalNotifications.changeExactNotificationSetting()
+      : undefined
+  };
+}
