@@ -150,7 +150,7 @@
 </div>
 <dialog id="editor" aria-labelledby="editor-heading">
   <form id="editor-form">
-    <div class="editor-head"><h2 id="editor-heading">编辑提醒</h2><button class="close" type="button" aria-label="关闭">×</button></div>
+    <div class="editor-head"><h2 id="editor-heading">编辑提醒</h2><button class="close" type="button" aria-label="关闭" autofocus>×</button></div>
     <div class="fields">
       <label class="wide">提醒内容<input name="title" maxlength="140" required></label>
       <label data-scheduled>事件日期<input name="date" type="date" required></label>
@@ -546,10 +546,7 @@
         timing.type = "button";
         timing.title = "提醒时间 " + item.alertDate + " " + item.alertTime;
         timing.setAttribute("aria-label", item.title + " · " + timing.textContent + " · " + timing.title);
-        timing.addEventListener("click", () => {
-          openEditor(item);
-          fields.alertDate.focus();
-        });
+        timing.addEventListener("click", () => openEditor(item));
         const toggle = element("button", "alarm-toggle");
         toggle.type = "button";
         toggle.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M5 3 2 6m17-3 3 3M6 19l-2 2m14-2 2 2"/></svg>';
