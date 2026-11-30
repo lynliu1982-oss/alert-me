@@ -22,6 +22,8 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>时记使用麦克风把你说出的提醒转换成文字。</string>
 	<key>NSAlarmKitUsageDescription</key>
 	<string>时记会在紧急提醒的指定时间响铃。</string>
 	<key>LSRequiresIPhoneOS</key>

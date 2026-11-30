@@ -2,10 +2,13 @@ import UIKit
 import Capacitor
 import AlarmKit
 import SwiftUI
+import AVFoundation
+import Speech
 
 class ShijiBridgeViewController: CAPBridgeViewController {
     override func capacitorDidLoad() {
         bridge?.registerPluginInstance(ShijiAlarmsPlugin())
+        bridge?.registerPluginInstance(ShijiSpeechPlugin())
     }
 }
 
@@ -115,5 +118,98 @@ private enum ShijiAlarmScheduler {
             scheduled.append(id)
         }
         return ["state": failed ? "partial" : "ready", "scheduled": scheduled]
+    }
+}
+
+@objc(ShijiSpeechPlugin)
+class ShijiSpeechPlugin: CAPPlugin, CAPBridgedPlugin {
+    let identifier = "ShijiSpeechPlugin"
+    let jsName = "ShijiSpeech"
+    let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "start", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "stop", returnType: CAPPluginReturnPromise)
+    ]
+
+    @MainActor private var recorder: AVAudioRecorder?
+    @MainActor private var busy = false
+
+    @objc func start(_ call: CAPPluginCall) {
+        Task { @MainActor in
+            guard #available(iOS 26.0, *), SpeechTranscriber.isAvailable else {
+                call.reject("此设备暂不支持苹果原生语音识别。")
+                return
+            }
+            guard !busy, recorder == nil else {
+                call.reject("麦克风正在使用。")
+                return
+            }
+            busy = true
+            defer { busy = false }
+            guard await AVAudioApplication.requestRecordPermission() else {
+                call.reject("请在 iPhone 设置中允许时记使用麦克风。")
+                return
+            }
+
+            let session = AVAudioSession.sharedInstance()
+            let url = FileManager.default.temporaryDirectory
+                .appendingPathComponent(UUID().uuidString).appendingPathExtension("caf")
+            do {
+                try session.setCategory(.record, mode: .measurement)
+                try session.setActive(true)
+                let recording = try AVAudioRecorder(url: url, settings: [
+                    AVFormatIDKey: kAudioFormatLinearPCM,
+                    AVSampleRateKey: 16_000,
+                    AVNumberOfChannelsKey: 1,
+                    AVLinearPCMBitDepthKey: 16
+                ])
+                guard recording.record(forDuration: 35) else {
+                    throw CocoaError(.fileWriteUnknown)
+                }
+                recorder = recording
+                call.resolve()
+            } catch {
+                try? session.setActive(false, options: .notifyOthersOnDeactivation)
+                try? FileManager.default.removeItem(at: url)
+                call.reject("麦克风暂不可用。", nil, error)
+            }
+        }
+    }
+
+    @objc func stop(_ call: CAPPluginCall) {
+        Task { @MainActor in
+            guard #available(iOS 26.0, *), let recording = recorder, !busy else {
+                call.reject("当前没有可识别的录音。")
+                return
+            }
+            busy = true
+            recorder = nil
+            recording.stop()
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+            defer {
+                try? FileManager.default.removeItem(at: recording.url)
+                busy = false
+            }
+
+            guard let locale = await SpeechTranscriber.supportedLocale(equivalentTo: .autoupdatingCurrent) else {
+                call.reject("当前系统语言暂不支持苹果原生语音识别。")
+                return
+            }
+            let transcriber = SpeechTranscriber(locale: locale, preset: .transcription)
+            do {
+                if let installation = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) {
+                    try await installation.downloadAndInstall()
+                }
+                let file = try AVAudioFile(forReading: recording.url)
+                let analyzer = SpeechAnalyzer(modules: [transcriber])
+                try await analyzer.start(inputAudioFile: file, finishAfterFile: true)
+                var segments = [String]()
+                for try await result in transcriber.results where result.isFinal {
+                    segments.append(String(result.text.characters))
+                }
+                call.resolve(["text": segments.joined().trimmingCharacters(in: .whitespacesAndNewlines)])
+            } catch {
+                call.reject("语音识别失败。首次使用需要联网下载系统语音资源，可以重试。", nil, error)
+            }
+        }
     }
 }

@@ -723,7 +723,42 @@
 
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   let recognition;
+  let nativeRecording = false;
+  let nativeBusy = false;
+  let nativeTimer;
+
+  async function toggleNativeSpeech() {
+    if (nativeBusy) return;
+    nativeBusy = true;
+    const speech = window.Capacitor.Plugins.ShijiSpeech;
+    try {
+      if (nativeRecording) {
+        clearTimeout(nativeTimer);
+        nativeRecording = false;
+        mic.setAttribute("aria-pressed", "false");
+        feedback.textContent = "正在识别…首次使用可能需要下载语音资源。";
+        const { text } = await speech.stop();
+        if (text) phrase.value = text.slice(0, 140);
+        feedback.textContent = text ? "识别完成，点箭头创建提醒。" : "未识别到语音，可以重试或输入文字。";
+      } else {
+        await speech.start();
+        nativeRecording = true;
+        mic.setAttribute("aria-pressed", "true");
+        feedback.textContent = "正在听…说完再点一次麦克风。";
+        nativeTimer = setTimeout(toggleNativeSpeech, 30000);
+      }
+    } catch (error) {
+      feedback.textContent = error.message || "语音识别暂不可用，可以输入文字。";
+    } finally {
+      nativeBusy = false;
+    }
+  }
+
   mic.addEventListener("click", () => {
+    if (window.Capacitor?.getPlatform() === "ios" && window.Capacitor.Plugins?.ShijiSpeech) {
+      void toggleNativeSpeech();
+      return;
+    }
     if (!Recognition) {
       feedback.textContent = "当前浏览器不支持语音识别，可以在下方输入。";
       phrase.focus();

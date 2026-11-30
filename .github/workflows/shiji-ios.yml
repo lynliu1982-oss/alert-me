@@ -1,0 +1,75 @@
+name: Shiji iOS
+on:
+  push:
+    branches: [codex/shiji-ios-speech]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 30
+    env:
+      IOS_DIST_CERT_P12_BASE64: ${{ secrets.IOS_DIST_CERT_P12_BASE64 }}
+      IOS_DIST_CERT_PASSWORD: ${{ secrets.IOS_DIST_CERT_PASSWORD }}
+      IOS_ADHOC_PROFILE_BASE64: ${{ secrets.IOS_ADHOC_PROFILE_BASE64 }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: |
+          corepack enable
+          corepack prepare pnpm@10 --activate
+          pnpm install --frozen-lockfile
+          pnpm build:web
+          pnpm exec cap sync ios
+      - name: Compile for iPhone
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          args=(-project ios/App/App.xcodeproj -scheme App -configuration Release
+            -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/shiji")
+          if [[ -z "$IOS_DIST_CERT_P12_BASE64" || -z "$IOS_DIST_CERT_PASSWORD" || -z "$IOS_ADHOC_PROFILE_BASE64" ]]; then
+            echo "::warning::Ad Hoc signing secrets are missing. This run compiles without producing an installable IPA."
+            echo 'Compiled without Ad Hoc signing credentials.' >> "$GITHUB_STEP_SUMMARY"
+            xcodebuild "${args[@]}" CODE_SIGNING_ALLOWED=NO build
+            exit 0
+          fi
+          cert="$RUNNER_TEMP/dist.p12"
+          profile="$RUNNER_TEMP/shiji.mobileprovision"
+          plist="$RUNNER_TEMP/profile.plist"
+          keychain="$RUNNER_TEMP/shiji.keychain-db"
+          password="$(openssl rand -hex 24)"
+          printf '%s' "$IOS_DIST_CERT_P12_BASE64" | base64 -D > "$cert"
+          printf '%s' "$IOS_ADHOC_PROFILE_BASE64" | base64 -D > "$profile"
+          security cms -D -i "$profile" > "$plist"
+          team="$(/usr/libexec/PlistBuddy -c 'Print :TeamIdentifier:0' "$plist")"
+          uuid="$(/usr/libexec/PlistBuddy -c 'Print :UUID' "$plist")"
+          app_id="$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:application-identifier' "$plist")"
+          [[ "$app_id" == "$team.app.shiji.reminders" || "$app_id" == "$team.*" ]]
+          /usr/libexec/PlistBuddy -c 'Print :ProvisionedDevices:0' "$plist" >/dev/null
+          [[ "$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:get-task-allow' "$plist")" == "false" ]]
+          for directory in "$HOME/Library/MobileDevice/Provisioning Profiles" "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"; do
+            mkdir -p "$directory"
+            cp "$profile" "$directory/$uuid.mobileprovision"
+          done
+          security create-keychain -p "$password" "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security list-keychains -d user -s "$keychain"
+          security import "$cert" -k "$keychain" -P "$IOS_DIST_CERT_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain"
+          xcodebuild "${args[@]}" CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="Apple Distribution" \
+            DEVELOPMENT_TEAM="$team" PROVISIONING_PROFILE_SPECIFIER="$uuid" build
+          app="$RUNNER_TEMP/shiji/Build/Products/Release-iphoneos/App.app"
+          codesign --verify --deep --strict "$app"
+          mkdir -p "$RUNNER_TEMP/package/Payload"
+          ditto "$app" "$RUNNER_TEMP/package/Payload/App.app"
+          cd "$RUNNER_TEMP/package"
+          zip -qry "$RUNNER_TEMP/Shiji-AdHoc.ipa" Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shiji-adhoc
+          path: ${{ runner.temp }}/Shiji-AdHoc.ipa
+          if-no-files-found: ignore
