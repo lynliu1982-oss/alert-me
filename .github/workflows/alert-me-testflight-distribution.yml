@@ -46,6 +46,7 @@ jobs:
 
           const appId = '6841017711';
           const groupName = 'Alert Me Internal';
+          const identifiedHolder = 'b95c8746-0748-4d58-976b-f3554abb3b8a';
 
           async function write(path, data) {
             const response = await fetch('https://api.appstoreconnect.apple.com/v1/' + path, {
@@ -66,17 +67,13 @@ jobs:
 
           try {
             const users = await get('users?limit=200');
-            const holders = users.filter(user => user.attributes.roles?.includes('ACCOUNT_HOLDER'));
-            const mask = value => {
-              const [user, domain] = String(value ?? '').split('@');
-              return domain ? user.slice(0, 2) + '***@' + domain : 'no email returned';
-            };
-            console.log('App Store Connect account holder: ' + JSON.stringify(
-              holders.map(user => mask(user.attributes.username ?? user.attributes.email))));
-            const expectedAccount = 'm630217@163.com';
-            console.log('iPhone Apple Account exists as an App Store Connect user: ' + users.some(user =>
-              [user.attributes.username, user.attributes.email].some(value => value?.toLowerCase() === expectedAccount)));
-            const username = expectedAccount;
+            const matched = users.filter(user => user.id === identifiedHolder &&
+              user.attributes.roles?.includes('ACCOUNT_HOLDER') &&
+              /^36[^@]*@qq\.com$/i.test(user.attributes.username ?? user.attributes.email ?? ''));
+            if (matched.length !== 1) throw Error('The authorized developer email did not match the account holder.');
+            const { firstName, lastName } = matched[0].attributes;
+            const username = matched[0].attributes.username ?? matched[0].attributes.email;
+            console.log('Confirmed the authorized developer email and its internal testing eligibility.');
             const [build] = await get('builds?' + new URLSearchParams({
               'filter[app]': appId, 'filter[version]': buildNumber,
             }));
@@ -99,14 +96,36 @@ jobs:
               console.log('Created the private internal group.');
             }
 
-            const buildRoute = 'betaGroups/' + group.id + '/builds?limit=200';
-            let builds = await get(buildRoute);
-            if (!builds.some(entry => entry.id === build.id)) {
-              await write('betaGroups/' + group.id + '/relationships/builds', [{ type: 'builds', id: build.id }]);
-              builds = await get(buildRoute);
+            const memberRoute = 'betaGroups/' + group.id + '/betaTesters?limit=200';
+            let members = await get(memberRoute);
+            if (!members.some(member => member.attributes.email?.toLowerCase() === username.toLowerCase())) {
+              const candidates = await get('betaTesters?' + new URLSearchParams({ 'filter[email]': username }));
+              const known = candidates.find(candidate => candidate.attributes.email?.toLowerCase() === username.toLowerCase());
+              if (known) {
+                await write('betaGroups/' + group.id + '/relationships/betaTesters',
+                  [{ type: 'betaTesters', id: known.id }]);
+              } else {
+                await write('betaTesters', {
+                  type: 'betaTesters', attributes: { email: username, firstName, lastName },
+                  relationships: { betaGroups: { data: [{ type: 'betaGroups', id: group.id }] } },
+                });
+              }
+              members = await get(memberRoute);
             }
+            if (members.length !== 1 || members[0].attributes.email?.toLowerCase() !== username.toLowerCase()) {
+              throw Error('Could not verify that the internal group contains only the account holder.');
+            }
+            console.log('Verified the internal group contains only the account holder.');
+            if (!group.attributes.hasAccessToAllBuilds) {
+              const builds = await get('betaGroups/' + group.id + '/builds?limit=200');
+              if (!builds.some(entry => entry.id === build.id)) {
+                await write('betaGroups/' + group.id + '/relationships/builds', [{ type: 'builds', id: build.id }]);
+              }
+            }
+            const builds = await get('betaGroups/' + group.id + '/builds?limit=200');
             if (!builds.some(entry => entry.id === build.id)) throw Error('Build assignment could not be verified.');
-            console.log('Verified the build is assigned to the internal group; no new tester was invited.');
+            console.log('Verified Alert Me build ' + buildNumber + ' assigned to the account holder. Tester state: ' +
+              (members[0].attributes.state ?? 'unknown'));
           } catch (error) {
             console.log(error.message);
             process.exit(1);
