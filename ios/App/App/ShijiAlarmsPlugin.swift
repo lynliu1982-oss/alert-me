@@ -443,9 +443,11 @@ class ShijiCalendarPlugin: CAPPlugin, CAPBridgedPlugin {
             let end = start.addingTimeInterval(1800)
             let location = data["location"] as? String ?? ""
             let frequency = frequencies[data["repeat"] as? String ?? ""]
+            let interval = max(1, data["repeatInterval"] as? Int ?? 1)
             if let existing, existing.startDate == start, existing.endDate == end,
                existing.title == title, (existing.location ?? "") == location,
-               existing.recurrenceRules?.first?.frequency == frequency {
+               existing.recurrenceRules?.first?.frequency == frequency,
+               frequency == nil || existing.recurrenceRules?.first?.interval == interval {
                 continue
             }
             let event = existing ?? EKEvent(eventStore: store)
@@ -457,7 +459,7 @@ class ShijiCalendarPlugin: CAPPlugin, CAPBridgedPlugin {
             event.startDate = start
             event.endDate = end
             event.recurrenceRules = frequency.map {
-                [EKRecurrenceRule(recurrenceWith: $0, interval: 1, end: nil)]
+                [EKRecurrenceRule(recurrenceWith: $0, interval: interval, end: nil)]
             }
             try store.save(event, span: .futureEvents)
             entries[id] = event.eventIdentifier

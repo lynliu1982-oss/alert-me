@@ -177,6 +177,8 @@
       <label data-scheduled>提醒日期<input name="alertDate" type="date" required></label>
       <label data-scheduled>提醒时间<input name="alertTime" type="time" required></label>
       <label data-scheduled>提醒频率<select name="repeat"></select></label>
+      <label data-custom-repeat hidden>每隔<input type="number" name="repeatInterval" inputmode="numeric" min="1" max="999" step="1" required disabled></label>
+      <label data-custom-repeat hidden>周期单位<select name="repeatUnit" disabled><option value="day">天</option><option value="week">周</option><option value="month">个月</option><option value="year">年</option></select></label>
       <label>地点<input name="location" maxlength="80" placeholder="选填"></label>
       <div class="wide" data-scheduled><button type="button" class="filter" id="alarm-choice">闹钟响铃：无闹钟</button></div>
     </div>
@@ -275,6 +277,7 @@
   });
   let filter = "pending";
   let editingId;
+  let newRepeatDraft;
   let convertingTodo = false;
   let customAlertDate = false;
   let customAlertTime = false;
@@ -321,7 +324,7 @@
 
   function calendarEvent(item) {
     const startsAt = Date.parse(item.date + "T" + item.time + ":00+08:00");
-    return { id:item.id, title:item.title, startsAt, location:item.location || "", repeat:item.repeat };
+    return { id:item.id, title:item.title, startsAt, location:item.location || "", repeat:item.repeat, repeatInterval:item.repeatInterval || 1 };
   }
 
   async function syncCalendar(askPermission = false) {
@@ -356,7 +359,7 @@
     const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Shiji//Reminder//ZH", "BEGIN:VEVENT",
       "UID:" + event.id + "@shiji", "DTSTAMP:" + stamp(Date.now()), "DTSTART:" + stamp(event.startsAt),
       "DTEND:" + stamp(event.startsAt + 1800000), "SUMMARY:" + escape(event.title),
-      "LOCATION:" + escape(event.location), ...(rule ? ["RRULE:FREQ=" + rule] : []),
+      "LOCATION:" + escape(event.location), ...(rule ? ["RRULE:FREQ=" + rule + ";INTERVAL=" + event.repeatInterval] : []),
       "END:VEVENT", "END:VCALENDAR", ""];
     const url = URL.createObjectURL(new Blob([lines.join("\r\n")], { type:"text/calendar;charset=utf-8" }));
     const link = document.createElement("a");
@@ -425,9 +428,23 @@
     return node;
   }
 
-  function setOptions(select, value) {
+  const repeatUnits = { day:"天", week:"周", month:"个月", year:"年" };
+
+  function setOptions(select, value, interval = 1) {
     for (const [key, label] of Object.entries(recurrence)) select.add(new Option(label, key));
-    select.value = value;
+    if (interval > 1 && repeatUnits[value]) {
+      select.add(new Option("每 " + interval + " " + repeatUnits[value], "saved-custom"));
+    }
+    select.add(new Option("自定义周期", "custom"));
+    select.value = interval > 1 && repeatUnits[value] ? "saved-custom" : value;
+  }
+
+  function updateRepeatFields() {
+    const custom = !fields.repeat.disabled && fields.repeat.value === "custom";
+    for (const group of editor.querySelectorAll("[data-custom-repeat]")) {
+      group.hidden = !custom;
+      group.querySelector("input, select").disabled = !custom;
+    }
   }
 
   function shortDate(date) {
@@ -631,8 +648,24 @@
         const repeat = element("label", "repeat");
         const select = element("select");
         select.setAttribute("aria-label", item.title + "的提醒频率");
-        setOptions(select, item.repeat);
-        select.addEventListener("change", () => { item.repeat = select.value; persist(); syncNotifications(); syncCalendar(); });
+        setOptions(select, item.repeat, item.repeatInterval);
+        select.addEventListener("change", () => {
+          if (select.value === "custom") {
+            select.value = item.repeatInterval > 1 ? "saved-custom" : item.repeat;
+            openEditor(item);
+            fields.repeat.value = "custom";
+            updateRepeatFields();
+            fields.repeatInterval.focus();
+            return;
+          }
+          if (select.value === "saved-custom") return;
+          item.repeat = select.value;
+          item.repeatInterval = 1;
+          persist();
+          render(item.id, ".repeat select");
+          syncNotifications();
+          syncCalendar();
+        });
         repeat.append(select);
         const timing = element("button", "timing", item.paused && !item.done ? "已暂停" : timingLabel(item));
         timing.type = "button";
@@ -756,14 +789,18 @@
     if (reminders.includes(item)) openEditor(item);
   });
 
-  function openEditor(item, convert = false) {
+  function openEditor(item, convert = false, create = false) {
     if (!item.id || item.done) return;
     editingId = item.id;
+    newRepeatDraft = create ? item : undefined;
     convertingTodo = Boolean(item.todo && convert);
     customAlertDate = false;
     customAlertTime = false;
     const editingTodo = item.todo && !convertingTodo;
     for (const name of ["title", "date", "time", "alertDate", "alertTime", "location", "repeat"]) fields[name].value = item[name] || "";
+    fields.repeatInterval.value = item.repeatInterval || 1;
+    fields.repeatUnit.value = repeatUnits[item.repeat] ? item.repeat : "day";
+    if (item.repeatInterval > 1) fields.repeat.value = "custom";
     if (convertingTodo) {
       const nextHour = new Date((Math.floor(Date.now() / 3600000) + 1) * 3600000);
       fields.alertDate.value = fields.date.value = dateFormat.format(nextHour);
@@ -772,23 +809,24 @@
     }
     editedAlarm = !item.todo && Boolean(item.urgent);
     updateAlarmChoice();
-    document.querySelector("#editor-heading").textContent = convertingTodo ? "设为提醒" : editingTodo ? "编辑待办" : "编辑提醒";
+    document.querySelector("#editor-heading").textContent = create ? "设置首次提醒" : convertingTodo ? "设为提醒" : editingTodo ? "编辑待办" : "编辑提醒";
     for (const group of editor.querySelectorAll("[data-scheduled]")) {
       group.hidden = Boolean(editingTodo);
       const field = group.querySelector("input, select");
       if (field) field.disabled = Boolean(editingTodo);
     }
-    pauseButton.hidden = Boolean(item.todo);
-    calendarExport.hidden = Boolean(item.todo) || Boolean(calendarBridge);
+    updateRepeatFields();
+    pauseButton.hidden = create || Boolean(item.todo);
+    calendarExport.hidden = create || Boolean(item.todo) || Boolean(calendarBridge);
     calendarExport.textContent = window.shijiCalendarEditor ? "添加到日历" : "导出到日历";
     pauseButton.textContent = item.paused ? "恢复提醒" : "暂停提醒";
     dialog.showModal();
   }
   fields.date.addEventListener("input", () => {
-    if (convertingTodo && !customAlertDate) fields.alertDate.value = fields.date.value;
+    if ((convertingTodo || newRepeatDraft) && !customAlertDate) fields.alertDate.value = fields.date.value;
   });
   fields.time.addEventListener("input", () => {
-    if (convertingTodo && !customAlertTime) fields.alertTime.value = fields.time.value;
+    if ((convertingTodo || newRepeatDraft) && !customAlertTime) fields.alertTime.value = fields.time.value;
   });
   fields.alertDate.addEventListener("input", () => { customAlertDate = true; });
   fields.alertTime.addEventListener("input", () => { customAlertTime = true; });
@@ -811,6 +849,7 @@
     updateAlarmChoice();
   });
   setOptions(fields.repeat, "none");
+  fields.repeat.addEventListener("change", updateRepeatFields);
   dialog.querySelector(".close").addEventListener("click", () => dialog.close());
   pauseButton.addEventListener("click", () => {
     const item = reminders.find(reminder => reminder.id === editingId);
@@ -829,14 +868,30 @@
       fields.title.reportValidity();
       return;
     }
-    const existing = reminders.find(reminder => reminder.id === editingId);
+    const creating = Boolean(newRepeatDraft);
+    const existing = newRepeatDraft || reminders.find(reminder => reminder.id === editingId);
     if (!existing || existing.done) return;
+    if (item.repeat === "custom") {
+      item.repeat = item.repeatUnit;
+      item.repeatInterval = Number(item.repeatInterval);
+      if (!repeatUnits[item.repeat] || !Number.isInteger(item.repeatInterval) ||
+          item.repeatInterval < 1 || item.repeatInterval > 999) return;
+    } else {
+      item.repeatInterval = 1;
+    }
+    delete item.repeatUnit;
     const todo = Boolean(existing.todo && !convertingTodo);
     const urgent = !todo && editedAlarm;
-    if (urgent && !existing.urgent && !await allowAlarmAction()) return;
+    if (urgent && (creating || !existing.urgent) && !await allowAlarmAction()) return;
     if (!dialog.open || editingId !== existing.id) return;
     Object.assign(existing, item, { todo, urgent, example:false });
-    feedback.textContent = convertingTodo ? "已设为提醒" : existing.todo ? "已保存待办" : "已保存提醒";
+    if (creating) {
+      reminders.push(existing);
+      newRepeatDraft = undefined;
+      phrase.value = "";
+      phrase.blur();
+    }
+    feedback.textContent = creating ? "已创建提醒" : convertingTodo ? "已设为提醒" : existing.todo ? "已保存待办" : "已保存提醒";
     dialog.close();
     saveAndShow(existing.id);
   });
@@ -902,11 +957,16 @@
       ? new Date(Math.ceil((+now + delay.minutes * 60000) / 60000) * 60000)
       : undefined;
     if (delay) text = text.replace(delay.text, " ");
+    const customRepeat = take(/每\s*(?:隔\s*)?([0-9]{1,3}|[零〇一二两三四五六七八九十]{1,3})\s*(?:个\s*)?(天|日|星期|礼拜|周|月|年)/);
+    const interval = customRepeat ? spokenNumber(customRepeat[1]) : 1;
+    const customUnit = interval >= 1 && interval <= 999 && customRepeat
+      ? ({ 天:"day", 日:"day", 星期:"week", 礼拜:"week", 周:"week", 月:"month", 年:"year" })[customRepeat[2]]
+      : undefined;
     const weekly = take(/每(?:个)?(?:星期|礼拜|周)\s*([一二三四五六日天1-7])?/);
     const monthly = take(/每月(?:\s*(?:的)?\s*([\d零〇一二两三四五六七八九十]{1,3})\s*[日号])?/);
     const frequency = take(/每天|每日|每年|只提醒一次|只一次|仅一次|一次性(?:提醒)?/);
-    const repeat = weekly ? "week" : monthly ? "month"
-      : ({ 每天:"day", 每日:"day", 每年:"year" })[frequency?.[0]] || "none";
+    const repeat = customUnit || (weekly ? "week" : monthly ? "month"
+      : ({ 每天:"day", 每日:"day", 每年:"year" })[frequency?.[0]] || "none");
 
     const relative = !relativeTimestamp && take(/大后天|后天|明天|今天/);
     const fullDate = !relativeTimestamp && take(/(?:(\d{4})\s*年\s*)?(\d{1,2})\s*月\s*(\d{1,2})\s*[日号]/);
@@ -914,7 +974,7 @@
     const weekday = relativeTimestamp ? undefined : weekly?.[1]
       ? weekly
       : take(/(?:星期|礼拜|周)\s*([一二三四五六日天1-7])/);
-    const at = !relativeTimestamp && take(/(凌晨|早上|早晨|上午|中午|下午|傍晚|晚上|夜里)?\s*([\d零〇一二两三四五六七八九十]{1,3})(?::(\d{2})(?!\d)|点(?:(半|[一三]刻|[\d零〇一二两三四五六七八九十]{1,3})(?:分)?)?)/);
+    const at = !relativeTimestamp && take(/(凌晨|早上|早晨|上午|中午|下午|傍晚|晚上|夜里)?\s*([\d零〇一二两三四五六七八九十]{1,3})\s*(?::(\d{2})(?!\d)|点(?:(半|[一三]刻|[\d零〇一二两三四五六七八九十]{1,3})(?:分)?)?)/);
 
     let recognizedTime;
     if (at) {
@@ -978,6 +1038,7 @@
     const advanceAmount = advance?.[1] === "半" ? 0.5 : spokenNumber(advance?.[1] || "");
     const eventTime = Date.parse(date + "T" + time + ":00+08:00");
     const alert = new Date(eventTime - (advanceAmount > 0 ? advanceAmount * advanceUnit * 60000 : 0));
+    if (customUnit) text = text.replace(/^\s*从(?=\s*开始)/, "").replace(/^\s*开始(?=[\s，,。]|$)/, "");
     const title = text.replace(/(?:请\s*)?(?:帮我\s*)?提醒我?|[，,。；;]+/g, " ")
       .trim().replace(/\s+/g, " ");
 
@@ -985,10 +1046,17 @@
       return { title:title || "新待办", todo:true, location:place?.[1].trim() || "", urgent:false };
     }
 
+    const hasDate = Boolean(relativeTimestamp || relative || explicit || weekday);
+    const hasTime = Boolean(relativeTimestamp || recognizedTime);
+    const needsFirstReminder = Boolean(customUnit && !(hasDate && hasTime));
     return {
-      title:title || "新提醒", date, time,
-      alertDate:dateFormat.format(alert), alertTime:clockFormat.format(alert),
-      location:place?.[1].trim() || "", repeat, urgent:!noAlarm && Boolean(alarm)
+      title:title || "新提醒",
+      date:needsFirstReminder && !hasDate ? "" : date,
+      time:needsFirstReminder && !hasTime ? "" : time,
+      alertDate:needsFirstReminder ? (hasDate ? date : "") : dateFormat.format(alert),
+      alertTime:needsFirstReminder ? (hasTime ? time : "") : clockFormat.format(alert),
+      location:place?.[1].trim() || "", repeat, repeatInterval:customUnit ? interval : 1,
+      needsFirstReminder, urgent:!noAlarm && Boolean(alarm)
     };
   }
 
@@ -1020,7 +1088,12 @@
       phrase.focus();
       return;
     }
-    const item = { ...draft(text), id:reminderId(), paused:false };
+    const { needsFirstReminder, ...parsed } = draft(text);
+    const item = { ...parsed, id:reminderId(), paused:false };
+    if (needsFirstReminder) {
+      openEditor(item, false, true);
+      return;
+    }
     if (item.urgent && (!await allowAlarmAction() || phrase.value.trim() !== text)) return;
     reminders.push(item);
     phrase.value = "";

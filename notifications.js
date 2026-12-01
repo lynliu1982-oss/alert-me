@@ -18,14 +18,17 @@ function notificationTimes(item, now) {
   const upcoming = new Date(now + chinaOffset);
   const daysElapsed = Math.floor((now + chinaOffset - date.valueOf()) / 86400000);
   const monthsElapsed = (upcoming.getUTCFullYear() - year) * 12 + upcoming.getUTCMonth() - month;
-  const first = Math.max(0, ({
+  const interval = Number.isInteger(item.repeatInterval) && item.repeatInterval > 0 ? item.repeatInterval : 1;
+  const elapsed = ({
     day: daysElapsed,
     week: Math.floor(daysElapsed / 7),
     month: monthsElapsed,
     year: upcoming.getUTCFullYear() - year
-  })[item.repeat] ?? 0);
+  })[item.repeat] ?? 0;
+  const first = Math.max(0, Math.floor(elapsed / interval));
 
-  for (let offset = first; offset < first + 60 && times.length < 12; offset++) {
+  for (let index = first; index < first + 60 && times.length < 12; index++) {
+    const offset = index * interval;
     const targetMonth = month + (item.repeat === "month" ? offset : 0);
     const targetYear = year + (item.repeat === "year" ? offset : 0);
     const lastDay = new Date(Date.UTC(targetYear, targetMonth + 1, 0)).getUTCDate();
