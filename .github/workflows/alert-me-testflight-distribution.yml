@@ -1,0 +1,135 @@
+name: Assign Alert Me to the account holder for TestFlight
+on:
+  push:
+    branches: [codex/alert-me-testflight-signing]
+    paths: [.github/workflows/alert-me-testflight-distribution.yml]
+permissions: {}
+jobs:
+  assign:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Assign this build to the private internal test group
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          node --input-type=module <<'JS'
+          import { sign } from 'node:crypto';
+          import { execFileSync } from 'node:child_process';
+
+          const buildNumber = '46549380337';
+          const keyId = process.env.ASC_KEY_ID.match(/\b[A-Z0-9]{10}\b/)[0];
+          const issuer = process.env.ASC_ISSUER_ID.match(/\b[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\b/)[0];
+          let key = process.env.ASC_KEY_P8.trim().replaceAll('\\n', '\n');
+          if (!key.includes('BEGIN PRIVATE KEY')) key = Buffer.from(key, 'base64').toString();
+          const encode = value => Buffer.from(JSON.stringify(value)).toString('base64url');
+          function auth() {
+            const now = Math.floor(Date.now() / 1000);
+            const input = [encode({ alg: 'ES256', kid: keyId, typ: 'JWT' }),
+              encode({ iss: issuer, iat: now, exp: now + 120, aud: 'appstoreconnect-v1' })].join('.');
+            return input + '.' + sign('sha256', Buffer.from(input), {
+              key, dsaEncoding: 'ieee-p1363',
+            }).toString('base64url');
+          }
+          async function get(path) {
+            const response = await fetch('https://api.appstoreconnect.apple.com/v1/' + path, {
+              headers: { Authorization: 'Bearer ' + auth() },
+              signal: AbortSignal.timeout(15000),
+            });
+            if (!response.ok) throw Error('App Store Connect API returned HTTP ' + response.status);
+            return (await response.json()).data;
+          }
+
+
+
+          const appId = '6841017711';
+          const groupName = 'Alert Me Internal';
+          const identifiedHolder = 'b95c8746-0748-4d58-976b-f3554abb3b8a';
+
+          async function write(path, data) {
+            const response = await fetch('https://api.appstoreconnect.apple.com/v1/' + path, {
+              method: 'POST',
+              headers: { Authorization: 'Bearer ' + auth(), 'Content-Type': 'application/json' },
+              body: JSON.stringify({ data }),
+              signal: AbortSignal.timeout(15000),
+            });
+            if (response.status === 204) return;
+            const body = await response.json();
+            if (!response.ok) {
+              throw Error(path.replace(/\/[0-9a-f-]{36}(\/|$)/g, '/:id$1') +
+                ': HTTP ' + response.status + ' ' + (body.errors ?? []).map(error =>
+                  [error.code, error.source?.pointer, error.title].filter(Boolean).join(' ')).join(', '));
+            }
+            return body.data;
+          }
+
+          try {
+            const holder = await get('users/' + identifiedHolder);
+            const { firstName, lastName, username, roles } = holder.attributes;
+            const name = [firstName, lastName].join('').normalize('NFKC').toLowerCase()
+              .replace(/[^a-z\p{Script=Han}]/gu, '');
+            if (!roles.includes('ACCOUNT_HOLDER') ||
+                !['yananliu', 'liuyanan', '刘雅楠', '劉雅楠'].includes(name) ||
+                !username?.includes('@')) {
+              throw Error('The App Store Connect account holder could not be matched to the requesting user.');
+            }
+            console.log('Confirmed the existing Apple account holder is the requesting user.');
+            const [build] = await get('builds?' + new URLSearchParams({
+              'filter[app]': appId, 'filter[version]': buildNumber,
+            }));
+            if (build?.attributes?.processingState !== 'VALID') throw Error('The intended build is not valid.');
+            const groups = await get('betaGroups?' + new URLSearchParams({ 'filter[app]': appId }));
+            let group = groups.find(candidate => candidate.attributes.name === groupName);
+            if (group) {
+              if (!group.attributes.isInternalGroup) throw Error('The existing group is not internal.');
+              const members = await get('betaGroups/' + group.id + '/betaTesters?limit=200');
+              if (members.some(member => member.attributes.email?.toLowerCase() !== username.toLowerCase())) {
+                throw Error('The existing group contains someone other than the account holder.');
+              }
+            } else {
+              group = await write('betaGroups', {
+                type: 'betaGroups',
+                attributes: { name: groupName, isInternalGroup: true, hasAccessToAllBuilds: false },
+                relationships: { app: { data: { type: 'apps', id: appId } } },
+              });
+              if (!group?.attributes?.isInternalGroup) throw Error('Apple did not confirm an internal group.');
+              console.log('Created the private internal group.');
+            }
+
+            const memberRoute = 'betaGroups/' + group.id + '/betaTesters?limit=200';
+            let members = await get(memberRoute);
+            if (!members.some(member => member.attributes.email?.toLowerCase() === username.toLowerCase())) {
+              const candidates = await get('betaTesters?' + new URLSearchParams({ 'filter[email]': username }));
+              const known = candidates.find(candidate => candidate.attributes.email?.toLowerCase() === username.toLowerCase());
+              if (known) {
+                await write('betaGroups/' + group.id + '/relationships/betaTesters',
+                  [{ type: 'betaTesters', id: known.id }]);
+              } else {
+                await write('betaTesters', {
+                  type: 'betaTesters', attributes: { email: username, firstName, lastName },
+                  relationships: { betaGroups: { data: [{ type: 'betaGroups', id: group.id }] } },
+                });
+              }
+              members = await get(memberRoute);
+            }
+            if (members.length !== 1 || members[0].attributes.email?.toLowerCase() !== username.toLowerCase()) {
+              throw Error('Could not verify that the internal group contains only the account holder.');
+            }
+            console.log('Verified the internal group contains only the account holder.');
+            if (!group.attributes.hasAccessToAllBuilds) {
+              const builds = await get('betaGroups/' + group.id + '/builds?limit=200');
+              if (!builds.some(entry => entry.id === build.id)) {
+                await write('betaGroups/' + group.id + '/relationships/builds', [{ type: 'builds', id: build.id }]);
+              }
+            }
+            const builds = await get('betaGroups/' + group.id + '/builds?limit=200');
+            if (!builds.some(entry => entry.id === build.id)) throw Error('Build assignment could not be verified.');
+            console.log('Verified Alert Me build ' + buildNumber + ' assigned to the account holder. Tester state: ' +
+              (members[0].attributes.state ?? 'unknown'));
+          } catch (error) {
+            console.log(error.message);
+            process.exit(1);
+          }
+          JS
