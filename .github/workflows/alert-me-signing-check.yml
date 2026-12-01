@@ -1,19 +1,47 @@
-name: Alert Me signing check
+name: Prepare Alert Me TestFlight archive
 on:
   push:
     branches: [codex/alert-me-testflight-signing]
-permissions: {}
+    paths: [.github/workflows/alert-me-signing-check.yml]
+permissions:
+  contents: read
+  statuses: write
 jobs:
-  check:
-    runs-on: ubuntu-latest
-    timeout-minutes: 3
-    env:
-      APP_STORE_CERT_AVAILABLE: ${{ secrets.APP_STORE_CERT_P12 != '' && secrets.APP_STORE_CERT_PASSWORD != '' }}
-      ADHOC_CERT_AVAILABLE: ${{ secrets.ADHOC_CERT_P12 != '' && secrets.ADHOC_CERT_PASSWORD != '' }}
-      ASC_AVAILABLE: ${{ secrets.ASC_KEY_ID != '' && secrets.ASC_ISSUER_ID != '' && secrets.ASC_KEY_P8 != '' }}
+  build:
+    runs-on: macos-26
+    timeout-minutes: 15
     steps:
-      - name: Check signing inputs
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build unsigned Alert Me archive
         run: |
-          printf 'App Store certificate configured: %s\n' "$APP_STORE_CERT_AVAILABLE"
-          printf 'Existing distribution certificate configured: %s\n' "$ADHOC_CERT_AVAILABLE"
-          printf 'App Store Connect API key configured: %s\n' "$ASC_AVAILABLE"
+          set -euo pipefail
+          corepack enable
+          corepack prepare pnpm@10 --activate
+          pnpm install --frozen-lockfile
+          pnpm build:web
+          pnpm exec cap sync ios
+          xcodebuild archive -project ios/App/App.xcodeproj -scheme App \
+            -configuration Release -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/AlertMe.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO CURRENT_PROJECT_VERSION="$GITHUB_RUN_ID"
+          ditto -c -k --keepParent "$RUNNER_TEMP/AlertMe.xcarchive/Products/Applications/App.app" "$RUNNER_TEMP/AlertMe-app.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: alert-me-unsigned-app
+          path: ${{ runner.temp }}/AlertMe-app.zip
+          if-no-files-found: error
+          retention-days: 1
+      - name: Report archive result
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          state=failure
+          if [[ "$JOB_STATUS" == success ]]; then state=success; fi
+          gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" \
+            -f state="$state" -f context=alert-me/unsigned-archive \
+            -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" >/dev/null
