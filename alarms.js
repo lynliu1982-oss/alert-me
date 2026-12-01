@@ -4,7 +4,7 @@ const ShijiAlarms = registerPlugin("ShijiAlarms");
 const alarmLimit = 48;
 
 function revision(item) {
-  return JSON.stringify([item.id, item.title, item.alertDate, item.alertTime, item.repeat]);
+  return JSON.stringify([item.id, item.title, item.alertDate, item.alertTime, item.repeat, item.repeatInterval || 1]);
 }
 
 export async function syncAlarms(planned, active, askPermission) {

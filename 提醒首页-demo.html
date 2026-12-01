@@ -92,6 +92,9 @@
   .fields label{display:grid;gap:5px;font-size:12px;color:var(--muted);min-width:0}
   .fields .wide{grid-column:1/-1}
   .fields input:not([type=checkbox]),.fields select{display:block;inline-size:100%;min-inline-size:0;max-inline-size:100%;block-size:42px;border:1px solid var(--line);padding:0 8px;border-radius:8px;background:#fff;color:var(--ink)}
+  .repeat-interval{min-inline-size:0;margin:0;padding:0;border:0}
+  .repeat-interval legend{padding:0 0 5px;color:var(--muted);font-size:12px}
+  .repeat-interval-controls{display:grid;grid-template-columns:minmax(0,1fr) minmax(6.5rem,1fr);gap:8px}
   .fields [hidden]{display:none}
   .fields input:is([type=date],[type=time]){-webkit-appearance:none;appearance:none;text-align:start}
   .fields input:is([type=date],[type=time])::-webkit-date-and-time-value{min-height:0;margin:0;text-align:start}
@@ -177,6 +180,15 @@
       <label data-scheduled>提醒日期<input name="alertDate" type="date" required></label>
       <label data-scheduled>提醒时间<input name="alertTime" type="time" required></label>
       <label data-scheduled>提醒频率<select name="repeat"></select></label>
+      <fieldset class="wide repeat-interval" id="custom-repeat" hidden>
+        <legend>每隔</legend>
+        <div class="repeat-interval-controls">
+          <input aria-label="周期数字" type="number" name="repeatInterval" inputmode="numeric" min="1" max="999" step="1" required disabled>
+          <select aria-label="周期单位" name="repeatUnit" disabled>
+            <option value="hour">小时</option><option value="day">天</option><option value="week">周</option><option value="month">月</option><option value="year">年</option>
+          </select>
+        </div>
+      </fieldset>
       <label>地点<input name="location" maxlength="80" placeholder="选填"></label>
       <div class="wide" data-scheduled><button type="button" class="filter" id="alarm-choice">闹钟响铃：无闹钟</button></div>
     </div>
@@ -316,12 +328,12 @@
   const calendarStatus = document.querySelector("#calendar-status");
   const calendarBridge = window.shijiCalendar;
   const calendarExport = document.querySelector("#export-calendar");
-  const calendarFrequencies = { day:"DAILY", week:"WEEKLY", month:"MONTHLY", year:"YEARLY" };
+  const calendarFrequencies = { hour:"HOURLY", day:"DAILY", week:"WEEKLY", month:"MONTHLY", year:"YEARLY" };
   let calendarVersion = 0;
 
   function calendarEvent(item) {
     const startsAt = Date.parse(item.date + "T" + item.time + ":00+08:00");
-    return { id:item.id, title:item.title, startsAt, location:item.location || "", repeat:item.repeat };
+    return { id:item.id, title:item.title, startsAt, location:item.location || "", repeat:item.repeat, repeatInterval:item.repeatInterval || 1 };
   }
 
   async function syncCalendar(askPermission = false) {
@@ -356,7 +368,7 @@
     const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Shiji//Reminder//ZH", "BEGIN:VEVENT",
       "UID:" + event.id + "@shiji", "DTSTAMP:" + stamp(Date.now()), "DTSTART:" + stamp(event.startsAt),
       "DTEND:" + stamp(event.startsAt + 1800000), "SUMMARY:" + escape(event.title),
-      "LOCATION:" + escape(event.location), ...(rule ? ["RRULE:FREQ=" + rule] : []),
+      "LOCATION:" + escape(event.location), ...(rule ? ["RRULE:FREQ=" + rule + ";INTERVAL=" + event.repeatInterval] : []),
       "END:VEVENT", "END:VCALENDAR", ""];
     const url = URL.createObjectURL(new Blob([lines.join("\r\n")], { type:"text/calendar;charset=utf-8" }));
     const link = document.createElement("a");
@@ -425,9 +437,28 @@
     return node;
   }
 
-  function setOptions(select, value) {
+  const repeatUnits = { hour:"小时", day:"天", week:"周", month:"月", year:"年" };
+  const usesCustomRepeat = (unit, interval) => unit === "hour" || (interval > 1 && Boolean(repeatUnits[unit]));
+
+  function setOptions(select, value, interval = 1) {
     for (const [key, label] of Object.entries(recurrence)) select.add(new Option(label, key));
-    select.value = value;
+    if (usesCustomRepeat(value, interval)) {
+      const saved = new Option("每 " + interval + " " + repeatUnits[value], "saved-custom");
+      if (value === "day" && interval === 30) {
+        saved.hidden = true;
+        saved.disabled = true;
+      }
+      select.add(saved);
+    }
+    select.add(new Option("自定义周期", "custom"));
+    select.value = usesCustomRepeat(value, interval) ? "saved-custom" : value;
+  }
+
+  function updateRepeatFields() {
+    const custom = !fields.repeat.disabled && fields.repeat.value === "custom";
+    editor.querySelector("#custom-repeat").hidden = !custom;
+    fields.repeatInterval.disabled = !custom;
+    fields.repeatUnit.disabled = !custom;
   }
 
   function shortDate(date) {
@@ -631,8 +662,24 @@
         const repeat = element("label", "repeat");
         const select = element("select");
         select.setAttribute("aria-label", item.title + "的提醒频率");
-        setOptions(select, item.repeat);
-        select.addEventListener("change", () => { item.repeat = select.value; persist(); syncNotifications(); syncCalendar(); });
+        setOptions(select, item.repeat, item.repeatInterval);
+        select.addEventListener("change", () => {
+          if (select.value === "custom") {
+            select.value = usesCustomRepeat(item.repeat, item.repeatInterval) ? "saved-custom" : item.repeat;
+            openEditor(item);
+            fields.repeat.value = "custom";
+            updateRepeatFields();
+            fields.repeatInterval.focus();
+            return;
+          }
+          if (select.value === "saved-custom") return;
+          item.repeat = select.value;
+          item.repeatInterval = 1;
+          persist();
+          render(item.id, ".repeat select");
+          syncNotifications();
+          syncCalendar();
+        });
         repeat.append(select);
         const timing = element("button", "timing", item.paused && !item.done ? "已暂停" : timingLabel(item));
         timing.type = "button";
@@ -764,6 +811,9 @@
     customAlertTime = false;
     const editingTodo = item.todo && !convertingTodo;
     for (const name of ["title", "date", "time", "alertDate", "alertTime", "location", "repeat"]) fields[name].value = item[name] || "";
+    fields.repeatInterval.value = item.repeatInterval || 1;
+    fields.repeatUnit.value = repeatUnits[item.repeat] ? item.repeat : "day";
+    if (usesCustomRepeat(item.repeat, item.repeatInterval)) fields.repeat.value = "custom";
     if (convertingTodo) {
       const nextHour = new Date((Math.floor(Date.now() / 3600000) + 1) * 3600000);
       fields.alertDate.value = fields.date.value = dateFormat.format(nextHour);
@@ -778,6 +828,7 @@
       const field = group.querySelector("input, select");
       if (field) field.disabled = Boolean(editingTodo);
     }
+    updateRepeatFields();
     pauseButton.hidden = Boolean(item.todo);
     calendarExport.hidden = Boolean(item.todo) || Boolean(calendarBridge);
     calendarExport.textContent = window.shijiCalendarEditor ? "添加到日历" : "导出到日历";
@@ -811,6 +862,7 @@
     updateAlarmChoice();
   });
   setOptions(fields.repeat, "none");
+  fields.repeat.addEventListener("change", updateRepeatFields);
   dialog.querySelector(".close").addEventListener("click", () => dialog.close());
   pauseButton.addEventListener("click", () => {
     const item = reminders.find(reminder => reminder.id === editingId);
@@ -831,6 +883,15 @@
     }
     const existing = reminders.find(reminder => reminder.id === editingId);
     if (!existing || existing.done) return;
+    if (item.repeat === "custom") {
+      item.repeat = item.repeatUnit;
+      item.repeatInterval = Number(item.repeatInterval);
+      if (!repeatUnits[item.repeat] || !Number.isInteger(item.repeatInterval) ||
+          item.repeatInterval < 1 || item.repeatInterval > 999) return;
+    } else {
+      item.repeatInterval = 1;
+    }
+    delete item.repeatUnit;
     const todo = Boolean(existing.todo && !convertingTodo);
     const urgent = !todo && editedAlarm;
     if (urgent && !existing.urgent && !await allowAlarmAction()) return;
@@ -858,6 +919,36 @@
     return Number.isFinite(+parsed) && parsed.toISOString().startsWith(iso) ? iso : undefined;
   }
 
+  function firstRepeatDate(date, unit, interval) {
+    if (unit === "day" || unit === "week") {
+      return shiftDate(date, interval * (unit === "week" ? 7 : 1));
+    }
+    const [year, month, day] = date.split("-").map(Number);
+    const targetMonth = month - 1 + interval * (unit === "year" ? 12 : 1);
+    const lastDay = new Date(Date.UTC(year, targetMonth + 1, 0)).getUTCDate();
+    return new Date(Date.UTC(year, targetMonth, Math.min(day, lastDay))).toISOString().slice(0, 10);
+  }
+
+  function relativeDelay(input) {
+    const number = String.raw`(?:[0-9]{1,4}(?:\.[0-9]{1,3})?|[零〇一二两三四五六七八九十]{1,3})`;
+    const unit = String.raw`小\s*时|钟\s*头|分\s*钟|天`;
+    const token = String.raw`(?:(${number})\s*(?:个\s*)?(半)?\s*|(半)\s*(?:个\s*)?)(${unit})(?:\s*(半))?`;
+    const duration = String.raw`(?:${token})(?:\s*(?:${token}))*`;
+    const suffix = String.raw`(?:之\s*后|以\s*后|后)`;
+    const match = input.match(new RegExp(String.raw`(?<![\d.零〇一二两三四五六七八九十百千万个])(?:再\s*过\s*|过\s*)?(${duration})\s*${suffix}`))
+      || input.match(new RegExp(String.raw`^\s*(?:(?:请\s*)?(?:帮我\s*)?提醒我?\s*)?(?:再\s*)?过\s*(${duration})`));
+    if (!match) return null;
+    const durationText = match[1];
+    let minutes = 0;
+    for (const [, count, leadingHalf, halfOnly, rawUnit, trailingHalf] of durationText.matchAll(new RegExp(token, "g"))) {
+      const kind = rawUnit.replace(/\s+/g, "");
+      const multiplier = ({ 小时:60, 钟头:60, 分钟:1, 天:1440 })[kind];
+      const quantity = count && count.includes(".") ? Number(count) : count ? spokenNumber(count) : 0;
+      minutes += (quantity + (leadingHalf || halfOnly || trailingHalf ? 0.5 : 0)) * multiplier;
+    }
+    return minutes > 0 ? { text:match[0], minutes } : null;
+  }
+
   function draft(input, now = new Date()) {
     const defaultTimestamp = new Date((Math.floor(+now / 3600000) + 1) * 3600000);
     const currentDate = dateFormat.format(now);
@@ -877,25 +968,30 @@
 
     const place = take(/(?:地点\s*:\s*|[,，]\s*在)([^,，。;；]+)/);
     const advance = take(/提前\s*(半|[\d零〇一二两三四五六七八九十]{1,3})\s*(分钟|小时|天)(?:提醒)?/);
-    const after = take(/(?:再过|过)?\s*(半|[\d零〇一二两三四五六七八九十]{1,3})\s*(分钟|小时|天)(?:之?后|以后)/);
+    const delay = relativeDelay(text);
+    const relativeTimestamp = delay
+      ? new Date(Math.ceil((+now + delay.minutes * 60000) / 60000) * 60000)
+      : undefined;
+    if (delay) text = text.replace(delay.text, " ");
+    const customRepeat = take(/每\s*(?:隔\s*)?([0-9]{1,3}|[零〇一二两三四五六七八九十]{1,3})\s*(?:个\s*)?(小\s*时|天|日|星期|礼拜|周|月|年)/);
+    const interval = customRepeat ? spokenNumber(customRepeat[1]) : 1;
+    const hourly = !customRepeat && take(/每\s*(?:个\s*)?小\s*时/);
+    const customUnit = hourly ? "hour" : interval >= 1 && interval <= 999 && customRepeat
+      ? ({ 小时:"hour", 天:"day", 日:"day", 星期:"week", 礼拜:"week", 周:"week", 月:"month", 年:"year" })[customRepeat[2].replace(/\s+/g, "")]
+      : undefined;
     const weekly = take(/每(?:个)?(?:星期|礼拜|周)\s*([一二三四五六日天1-7])?/);
     const monthly = take(/每月(?:\s*(?:的)?\s*([\d零〇一二两三四五六七八九十]{1,3})\s*[日号])?/);
     const frequency = take(/每天|每日|每年|只提醒一次|只一次|仅一次|一次性(?:提醒)?/);
-    const repeat = weekly ? "week" : monthly ? "month"
-      : ({ 每天:"day", 每日:"day", 每年:"year" })[frequency?.[0]] || "none";
+    const repeat = customUnit || (weekly ? "week" : monthly ? "month"
+      : ({ 每天:"day", 每日:"day", 每年:"year" })[frequency?.[0]] || "none");
 
-    const relative = take(/大后天|后天|明天|今天/);
-    const fullDate = take(/(?:(\d{4})\s*年\s*)?(\d{1,2})\s*月\s*(\d{1,2})\s*[日号]/);
-    const isoDate = take(/(?<!\d)(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?!\d)/);
-    const weekday = weekly?.[1]
+    const relative = !relativeTimestamp && take(/大后天|后天|明天|今天/);
+    const fullDate = !relativeTimestamp && take(/(?:(\d{4})\s*年\s*)?(\d{1,2})\s*月\s*(\d{1,2})\s*[日号]/);
+    const isoDate = !relativeTimestamp && take(/(?<!\d)(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?!\d)/);
+    const weekday = relativeTimestamp ? undefined : weekly?.[1]
       ? weekly
       : take(/(?:星期|礼拜|周)\s*([一二三四五六日天1-7])/);
-    const at = take(/(凌晨|早上|早晨|上午|中午|下午|傍晚|晚上|夜里)?\s*([\d零〇一二两三四五六七八九十]{1,3})(?::(\d{2})(?!\d)|点(?:(半|[一三]刻|[\d零〇一二两三四五六七八九十]{1,3})(?:分)?)?)/);
-    const afterUnit = after ? ({ 分钟:1, 小时:60, 天:1440 })[after[2]] : 0;
-    const afterAmount = after?.[1] === "半" ? 0.5 : spokenNumber(after?.[1] || "");
-    const relativeTimestamp = afterAmount > 0
-      ? new Date(Math.ceil((+now + afterAmount * afterUnit * 60000) / 60000) * 60000)
-      : undefined;
+    const at = !relativeTimestamp && take(/(凌晨|早上|早晨|上午|中午|下午|傍晚|晚上|夜里)?\s*([\d零〇一二两三四五六七八九十]{1,3})\s*(?::(\d{2})(?!\d)|点(?:(半|[一三]刻|[\d零〇一二两三四五六七八九十]{1,3})(?:分)?)?)/);
 
     let recognizedTime;
     if (at) {
@@ -948,6 +1044,16 @@
       }
     }
     if (!date && relativeTimestamp) date = dateFormat.format(relativeTimestamp);
+    if (!date && customUnit === "hour" && !recognizedTime) {
+      const first = new Date(Math.ceil((+now + interval * 3600000) / 60000) * 60000);
+      date = dateFormat.format(first);
+      time = clockFormat.format(first);
+    } else if (!date && customUnit && customUnit !== "hour") {
+      date = firstRepeatDate(currentDate, customUnit, interval);
+      time = recognizedTime || "09:00";
+    } else if (date && customUnit && !recognizedTime && !relativeTimestamp && date !== currentDate) {
+      time = "09:00";
+    }
     if (!date) date = recognizedTime
       ? (future(currentDate) ? currentDate : shiftDate(currentDate, 1))
       : defaultDate;
@@ -959,6 +1065,7 @@
     const advanceAmount = advance?.[1] === "半" ? 0.5 : spokenNumber(advance?.[1] || "");
     const eventTime = Date.parse(date + "T" + time + ":00+08:00");
     const alert = new Date(eventTime - (advanceAmount > 0 ? advanceAmount * advanceUnit * 60000 : 0));
+    if (customUnit) text = text.replace(/^\s*从(?=\s*开始)/, "").replace(/^\s*开始(?=[\s，,。]|$)/, "");
     const title = text.replace(/(?:请\s*)?(?:帮我\s*)?提醒我?|[，,。；;]+/g, " ")
       .trim().replace(/\s+/g, " ");
 
@@ -967,9 +1074,10 @@
     }
 
     return {
-      title:title || "新提醒", date, time,
-      alertDate:dateFormat.format(alert), alertTime:clockFormat.format(alert),
-      location:place?.[1].trim() || "", repeat, urgent:!noAlarm && Boolean(alarm)
+      title:title || "新提醒",
+      date, time, alertDate:dateFormat.format(alert), alertTime:clockFormat.format(alert),
+      location:place?.[1].trim() || "", repeat, repeatInterval:customUnit ? interval : 1,
+      urgent:!noAlarm && Boolean(alarm)
     };
   }
 
@@ -1006,7 +1114,9 @@
     reminders.push(item);
     phrase.value = "";
     phrase.blur();
-    feedback.textContent = item.todo ? "已创建待办" : "已创建提醒";
+    feedback.textContent = item.todo ? "已创建待办" : item.repeat === "none"
+      ? "已创建提醒"
+      : "已创建重复提醒 · 首次提醒 " + item.alertDate + " " + item.alertTime;
     saveAndShow(item.id);
   });
 
