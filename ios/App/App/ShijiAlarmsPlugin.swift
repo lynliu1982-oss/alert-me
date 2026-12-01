@@ -175,9 +175,16 @@ class ShijiSpeechPlugin: CAPPlugin, CAPBridgedPlugin {
     @MainActor private var characterCount: Int?
     @MainActor private var firstTextMilliseconds: Int?
 
+    private static func speechLocale() -> Locale {
+        if let preferred = Locale.preferredLanguages.first {
+            return Locale(identifier: preferred)
+        }
+        return .autoupdatingCurrent
+    }
+
     @objc func diagnostics(_ call: CAPPluginCall) {
         Task { @MainActor in
-            let requested = Locale.autoupdatingCurrent
+            let requested = Self.speechLocale()
             var matched: String?
             var available = false
             if #available(iOS 26.0, *) {
@@ -226,7 +233,7 @@ class ShijiSpeechPlugin: CAPPlugin, CAPBridgedPlugin {
             }
 
             speechStage = "localeMatch"
-            guard let locale = await SpeechTranscriber.supportedLocale(equivalentTo: .autoupdatingCurrent) else {
+            guard let locale = await SpeechTranscriber.supportedLocale(equivalentTo: Self.speechLocale()) else {
                 speechStage = "unsupportedLocale"
                 call.reject("当前系统语言暂不支持苹果原生语音识别。")
                 return
