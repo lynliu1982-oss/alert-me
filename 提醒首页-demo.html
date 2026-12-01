@@ -840,6 +840,7 @@
       return;
     }
     const item = { ...draft(text), id:reminderId(), paused:false };
+    stopSpeechInput();
     reminders.push(item);
     phrase.value = "";
     phrase.blur();
@@ -849,6 +850,21 @@
 
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   let recognition;
+
+  function stopSpeechInput() {
+    if (!recognition) return;
+    const session = recognition;
+    recognition = undefined;
+    mic.setAttribute("aria-pressed", "false");
+    session.abort();
+  }
+
+  phrase.addEventListener("input", () => {
+    if (!recognition) return;
+    stopSpeechInput();
+    feedback.textContent = "";
+  });
+
   mic.addEventListener("click", () => {
     if (!Recognition) {
       feedback.textContent = "当前浏览器不支持语音识别，可以在下方输入。";
@@ -859,27 +875,57 @@
       recognition.stop();
       return;
     }
-    recognition = new Recognition();
-    recognition.lang = "zh-CN";
-    recognition.onstart = () => {
-      mic.setAttribute("aria-pressed", "true");
-      feedback.textContent = "正在听…";
+
+    const session = new Recognition();
+    session.lang = "zh-CN";
+    session.interimResults = true;
+    session.continuous = true;
+    let hasText = false;
+    let failed = false;
+    recognition = session;
+    mic.setAttribute("aria-pressed", "true");
+    feedback.textContent = "正在打开麦克风…";
+
+    function showStatus(message) {
+      if (recognition === session && feedback.textContent !== message) feedback.textContent = message;
+    }
+    session.onaudiostart = () => showStatus("正在听，可以开始说话。");
+    session.onsoundstart = () => showStatus("检测到声音…");
+    session.onspeechstart = () => showStatus("听到你说话了，正在识别…");
+    session.onspeechend = () => showStatus(hasText ? "可以继续说，或点箭头提交。" : "正在识别…");
+    session.onresult = event => {
+      if (recognition !== session) return;
+      const words = Array.from(event.results, result => result[0]?.transcript.trim()).filter(Boolean);
+      if (!words.length) return;
+      hasText = true;
+      phrase.value = words.join(" ").slice(0, 140);
+      phrase.scrollLeft = phrase.scrollWidth;
+      showStatus("正在转成文字，可以继续说。");
     };
-    recognition.onresult = event => {
-      phrase.value = event.results[0][0].transcript.slice(0, 140);
-      feedback.textContent = "识别完成，点箭头创建提醒。";
+    session.onerror = event => {
+      if (recognition !== session) return;
+      failed = true;
+      const messages = {
+        "not-allowed": "网页没有麦克风权限，请在浏览器中允许。",
+        "audio-capture": "麦克风不可用，可以改用文字输入。",
+        "no-speech": "没有听到清晰的语音，请再试一次。",
+        network: "浏览器语音服务连接失败，请重试。"
+      };
+      showStatus(messages[event.error] || "暂时无法识别语音，可以改用文字输入。");
     };
-    recognition.onerror = () => { feedback.textContent = "暂时无法识别语音，可以改用文字输入。"; };
-    recognition.onend = () => {
+    session.onend = () => {
+      if (recognition !== session) return;
+      if (!failed) showStatus(hasText ? "识别完成，点箭头创建提醒。" : "未识别到语音，可以重试。");
       recognition = undefined;
       mic.setAttribute("aria-pressed", "false");
-      if (feedback.textContent === "正在听…") feedback.textContent = "未识别到语音，可以重试或输入文字。";
     };
-    try { recognition.start(); }
-    catch {
+
+    try {
+      session.start();
+    } catch {
       recognition = undefined;
+      mic.setAttribute("aria-pressed", "false");
       feedback.textContent = "麦克风暂不可用，可以改用文字输入。";
-      phrase.focus();
     }
   });
 
