@@ -44,7 +44,7 @@ jobs:
           PY
           api_key=$(cat asc-key-id)
           issuer=$(cat asc-issuer-id)
-          cat "$GITHUB_WORKSPACE"/alert-me-transfer/signed/part-* > AlertMe-TestFlight.ipa
+          cat "$GITHUB_WORKSPACE"/alert-me-transfer/signed/part-* | base64 -D > AlertMe-TestFlight.ipa
           ditto -x -k AlertMe-TestFlight.ipa .
           app=Payload/App.app
           [[ $(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist") == com.lennywang1331.elertme ]]
