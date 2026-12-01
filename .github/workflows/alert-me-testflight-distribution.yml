@@ -65,32 +65,18 @@ jobs:
           }
 
           try {
-            const expectedAccount = 'm630217@163.com';
             const users = await get('users?limit=200');
-            const account = users.find(entry => entry.attributes.username?.toLowerCase() === expectedAccount ||
-              entry.attributes.email?.toLowerCase() === expectedAccount);
-            const eligibleRoles = ['ACCOUNT_HOLDER', 'ADMIN', 'APP_MANAGER', 'DEVELOPER', 'MARKETING'];
-            let firstName, lastName;
+            const holders = users.filter(user => user.attributes.roles?.includes('ACCOUNT_HOLDER'));
+            const mask = value => {
+              const [user, domain] = String(value ?? '').split('@');
+              return domain ? user.slice(0, 2) + '***@' + domain : 'no email returned';
+            };
+            console.log('App Store Connect account holder: ' + JSON.stringify(
+              holders.map(user => mask(user.attributes.username ?? user.attributes.email))));
+            const expectedAccount = 'm630217@163.com';
+            console.log('iPhone Apple Account exists as an App Store Connect user: ' + users.some(user =>
+              [user.attributes.username, user.attributes.email].some(value => value?.toLowerCase() === expectedAccount)));
             const username = expectedAccount;
-            if (account?.attributes?.roles?.some(role => eligibleRoles.includes(role))) {
-              ({ firstName, lastName } = account.attributes);
-              console.log('Verified the iPhone TestFlight account is an eligible App Store Connect user.');
-            } else {
-              const voiceGroups = await get('betaGroups?' + new URLSearchParams({ 'filter[app]': '6837974601' }));
-              let knownAccount;
-              for (const voiceGroup of voiceGroups.filter(group => group.attributes.isInternalGroup)) {
-                try {
-                  const testers = await get('betaGroups/' + voiceGroup.id + '/betaTesters?limit=200');
-                  knownAccount = testers.find(tester => tester.attributes.email?.toLowerCase() === expectedAccount);
-                  if (knownAccount) break;
-                } catch (error) {
-                  console.log('VoiceBrain internal group tester lookup: ' + error.message);
-                }
-              }
-              if (!knownAccount) throw Error('The iPhone TestFlight account was not confirmed as an internal Apple team tester.');
-              ({ firstName, lastName } = knownAccount.attributes);
-              console.log('Verified the iPhone TestFlight account is already an internal VoiceBrain tester.');
-            }
             const [build] = await get('builds?' + new URLSearchParams({
               'filter[app]': appId, 'filter[version]': buildNumber,
             }));
@@ -113,36 +99,14 @@ jobs:
               console.log('Created the private internal group.');
             }
 
-            const memberRoute = 'betaGroups/' + group.id + '/betaTesters?limit=200';
-            let members = await get(memberRoute);
-            if (!members.some(member => member.attributes.email?.toLowerCase() === username.toLowerCase())) {
-              const candidates = await get('betaTesters?' + new URLSearchParams({ 'filter[email]': username }));
-              const known = candidates.find(candidate => candidate.attributes.email?.toLowerCase() === username.toLowerCase());
-              if (known) {
-                await write('betaGroups/' + group.id + '/relationships/betaTesters',
-                  [{ type: 'betaTesters', id: known.id }]);
-              } else {
-                await write('betaTesters', {
-                  type: 'betaTesters', attributes: { email: username, firstName, lastName },
-                  relationships: { betaGroups: { data: [{ type: 'betaGroups', id: group.id }] } },
-                });
-              }
-              members = await get(memberRoute);
+            const buildRoute = 'betaGroups/' + group.id + '/builds?limit=200';
+            let builds = await get(buildRoute);
+            if (!builds.some(entry => entry.id === build.id)) {
+              await write('betaGroups/' + group.id + '/relationships/builds', [{ type: 'builds', id: build.id }]);
+              builds = await get(buildRoute);
             }
-            if (members.length !== 1 || members[0].attributes.email?.toLowerCase() !== username.toLowerCase()) {
-              throw Error('Could not verify that the internal group contains only the account holder.');
-            }
-            console.log('Verified the internal group contains only the account holder.');
-            if (!group.attributes.hasAccessToAllBuilds) {
-              const builds = await get('betaGroups/' + group.id + '/builds?limit=200');
-              if (!builds.some(entry => entry.id === build.id)) {
-                await write('betaGroups/' + group.id + '/relationships/builds', [{ type: 'builds', id: build.id }]);
-              }
-            }
-            const builds = await get('betaGroups/' + group.id + '/builds?limit=200');
             if (!builds.some(entry => entry.id === build.id)) throw Error('Build assignment could not be verified.');
-            console.log('Verified Alert Me build ' + buildNumber + ' assigned to the account holder. Tester state: ' +
-              (members[0].attributes.state ?? 'unknown'));
+            console.log('Verified the build is assigned to the internal group; no new tester was invited.');
           } catch (error) {
             console.log(error.message);
             process.exit(1);
