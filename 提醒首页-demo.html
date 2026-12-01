@@ -17,6 +17,7 @@
   header{padding:24px 0 16px;display:flex;align-items:center;justify-content:space-between;gap:12px}
   .header-date{font-size:14px;font-weight:650;color:var(--accent);text-align:end;white-space:nowrap}
   .brand{border:0;padding:0;background:none;display:flex;align-items:center;gap:10px;font-size:18px;font-weight:700;letter-spacing:.09em}
+  .brand,.brand:active{opacity:1;cursor:default;-webkit-tap-highlight-color:transparent;user-select:none}
   .mark{display:grid;place-items:center;width:36px;height:36px;border-radius:13px;background:#f8d58a;color:#684420}
   svg{display:block;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
   main{padding-bottom:145px}
@@ -896,6 +897,8 @@
 
   document.querySelector("#composer").addEventListener("submit", async event => {
     event.preventDefault();
+    if (nativeBusy) return;
+    if (nativeRecording) await toggleNativeSpeech();
     const text = phrase.value.trim();
     if (!text) {
       feedback.textContent = "点麦克风说一句，或直接输入提醒内容。";
@@ -938,7 +941,7 @@
         idle:"尚未录音", unavailable:"原生识别不可用", microphonePermission:"正在检查麦克风权限",
         microphoneDenied:"麦克风未授权", recordingFailed:"录音启动失败", recording:"录音中",
         localeMatch:"正在匹配识别语言", unsupportedLocale:"找不到匹配的识别语言",
-        speechAssets:"检查或下载语音资源", recognizing:"读取音频并转译", empty:"转译结果为空", done:"转译完成"
+        speechAssets:"检查或下载语音资源", preparing:"准备实时识别", recognizing:"读取音频并转译", empty:"转译结果为空", done:"转译完成"
       };
       speechDiagnostics.textContent = [
         "iPhone 首选语言：" + info.preferredLanguage,
@@ -948,6 +951,7 @@
         "原生识别可用：" + (info.available ? "是" : "否"),
         "最近阶段：" + (stages[info.stage] || info.stage),
         "转译字符数：" + info.characterCount,
+        "开始录音到首次出字（毫秒）：" + info.firstTextMilliseconds,
         "系统错误：" + info.error
       ].join("\n");
     } catch {
@@ -969,6 +973,7 @@
   let nativeRecording = false;
   let nativeBusy = false;
   let nativeTimer;
+  let nativeSpeechListener;
 
   async function toggleNativeSpeech() {
     if (nativeBusy) return;
@@ -979,20 +984,36 @@
         clearTimeout(nativeTimer);
         nativeRecording = false;
         mic.setAttribute("aria-pressed", "false");
-        feedback.textContent = "正在识别…首次使用可能需要下载语音资源。";
+        feedback.textContent = "正在确认最后几个字…";
         const { text } = await speech.stop();
         if (text) phrase.value = text.slice(0, 140);
         feedback.textContent = text ? "识别完成，点箭头创建提醒。" : "未识别到语音，可以重试或输入文字。";
       } else {
+        mic.setAttribute("aria-pressed", "true");
+        feedback.textContent = "正在打开麦克风…";
+        nativeSpeechListener = await speech.addListener("speechProgress", progress => {
+          if (progress.stage === "downloading") {
+            feedback.textContent = "首次使用，正在下载语音资源…";
+          } else if (progress.text) {
+            phrase.value = progress.text.slice(0, 140);
+            phrase.scrollLeft = phrase.scrollWidth;
+            if (nativeRecording) feedback.textContent = "正在转成文字，可以继续说。";
+          }
+        });
         await speech.start();
         nativeRecording = true;
-        mic.setAttribute("aria-pressed", "true");
-        feedback.textContent = "正在听…说完再点一次麦克风。";
+        feedback.textContent = "正在听，说完再点一次麦克风。";
         nativeTimer = setTimeout(toggleNativeSpeech, 30000);
       }
     } catch (error) {
+      mic.setAttribute("aria-pressed", "false");
       feedback.textContent = error.message || "语音识别暂不可用，可以输入文字。";
     } finally {
+      if (!nativeRecording && nativeSpeechListener) {
+        const listener = nativeSpeechListener;
+        nativeSpeechListener = undefined;
+        void listener.remove().catch(() => {});
+      }
       nativeBusy = false;
     }
   }

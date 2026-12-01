@@ -167,12 +167,13 @@ class ShijiSpeechPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "diagnostics", returnType: CAPPluginReturnPromise)
     ]
 
-    @MainActor private var recorder: AVAudioRecorder?
+    @MainActor private var finishRecording: (() async throws -> String)?
     @MainActor private var busy = false
     @MainActor private var lastLocale: String?
     @MainActor private var speechStage = "idle"
     @MainActor private var speechError: String?
     @MainActor private var characterCount: Int?
+    @MainActor private var firstTextMilliseconds: Int?
 
     @objc func diagnostics(_ call: CAPPluginCall) {
         Task { @MainActor in
@@ -193,7 +194,8 @@ class ShijiSpeechPlugin: CAPPlugin, CAPBridgedPlugin {
                 "available": available,
                 "stage": speechStage,
                 "error": speechError ?? "—",
-                "characterCount": characterCount.map { String($0) } ?? "—"
+                "characterCount": characterCount.map { String($0) } ?? "—",
+                "firstTextMilliseconds": firstTextMilliseconds.map { String($0) } ?? "—"
             ])
         }
     }
@@ -205,7 +207,7 @@ class ShijiSpeechPlugin: CAPPlugin, CAPBridgedPlugin {
                 call.reject("此设备暂不支持苹果原生语音识别。")
                 return
             }
-            guard !busy, recorder == nil else {
+            guard !busy, finishRecording == nil else {
                 call.reject("麦克风正在使用。")
                 return
             }
@@ -214,55 +216,12 @@ class ShijiSpeechPlugin: CAPPlugin, CAPBridgedPlugin {
             lastLocale = nil
             speechError = nil
             characterCount = nil
+            firstTextMilliseconds = nil
             speechStage = "microphonePermission"
             guard await AVAudioApplication.requestRecordPermission() else {
                 speechStage = "microphoneDenied"
-                call.reject("请在 iPhone 设置中允许时记使用麦克风。")
+                call.reject("请在 iPhone 设置中允许使用麦克风。")
                 return
-            }
-
-            let session = AVAudioSession.sharedInstance()
-            let url = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString).appendingPathExtension("caf")
-            do {
-                try session.setCategory(.record, mode: .measurement)
-                try session.setActive(true)
-                let recording = try AVAudioRecorder(url: url, settings: [
-                    AVFormatIDKey: kAudioFormatLinearPCM,
-                    AVSampleRateKey: 16_000,
-                    AVNumberOfChannelsKey: 1,
-                    AVLinearPCMBitDepthKey: 16
-                ])
-                guard recording.record(forDuration: 35) else {
-                    throw CocoaError(.fileWriteUnknown)
-                }
-                recorder = recording
-                speechStage = "recording"
-                call.resolve()
-            } catch {
-                try? session.setActive(false, options: .notifyOthersOnDeactivation)
-                try? FileManager.default.removeItem(at: url)
-                speechStage = "recordingFailed"
-                let failure = error as NSError
-                speechError = "\(failure.domain) (\(failure.code))"
-                call.reject("麦克风暂不可用。", nil, error)
-            }
-        }
-    }
-
-    @objc func stop(_ call: CAPPluginCall) {
-        Task { @MainActor in
-            guard #available(iOS 26.0, *), let recording = recorder, !busy else {
-                call.reject("当前没有可识别的录音。")
-                return
-            }
-            busy = true
-            recorder = nil
-            recording.stop()
-            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-            defer {
-                try? FileManager.default.removeItem(at: recording.url)
-                busy = false
             }
 
             speechStage = "localeMatch"
@@ -272,28 +231,135 @@ class ShijiSpeechPlugin: CAPPlugin, CAPBridgedPlugin {
                 return
             }
             lastLocale = locale.identifier
-            let transcriber = SpeechTranscriber(locale: locale, preset: .transcription)
+            let transcriber = SpeechTranscriber(locale: locale, preset: .progressiveTranscription)
+            let analyzer = SpeechAnalyzer(modules: [transcriber])
+            let session = AVAudioSession.sharedInstance()
+            let engine = AVAudioEngine()
+            let (inputs, continuation) = AsyncStream<AnalyzerInput>.makeStream()
+            var tapInstalled = false
             do {
                 speechStage = "speechAssets"
                 if let installation = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) {
+                    notifyListeners("speechProgress", data: ["stage": "downloading"])
                     try await installation.downloadAndInstall()
                 }
-                speechStage = "recognizing"
-                let file = try AVAudioFile(forReading: recording.url)
-                let analyzer = SpeechAnalyzer(modules: [transcriber])
-                try await analyzer.start(inputAudioFile: file, finishAfterFile: true)
-                var segments = [String]()
-                for try await result in transcriber.results where result.isFinal {
-                    segments.append(String(result.text.characters))
+                speechStage = "preparing"
+                guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber]) else {
+                    throw CocoaError(.featureUnsupported)
                 }
-                let text = segments.joined().trimmingCharacters(in: .whitespacesAndNewlines)
+                try await analyzer.prepareToAnalyze(in: format)
+                try session.setCategory(.record, mode: .measurement)
+                try session.setActive(true)
+                try Self.installSpeechTap(on: engine.inputNode, format: format, continuation: continuation)
+                tapInstalled = true
+                try await analyzer.start(inputSequence: inputs)
+                try engine.start()
+            } catch {
+                if tapInstalled { engine.inputNode.removeTap(onBus: 0) }
+                engine.stop()
+                continuation.finish()
+                await analyzer.cancelAndFinishNow()
+                try? session.setActive(false, options: .notifyOthersOnDeactivation)
+                recordSpeechError(error)
+                call.reject("无法开始实时语音识别。请查看语音诊断。", nil, error)
+                return
+            }
+
+            speechStage = "recording"
+            let recordingStart = ProcessInfo.processInfo.systemUptime
+            let results = Task { @MainActor in
+                var committed = ""
+                var current = ""
+                for try await result in transcriber.results {
+                    let fragment = String(result.text.characters)
+                    if result.isFinal {
+                        committed += fragment
+                        current = ""
+                    } else {
+                        current = fragment
+                    }
+                    let text = (committed + current).trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !text.isEmpty && self.firstTextMilliseconds == nil {
+                        self.firstTextMilliseconds = Int((ProcessInfo.processInfo.systemUptime - recordingStart) * 1000)
+                    }
+                    self.characterCount = text.count
+                    self.notifyListeners("speechProgress", data: ["text": text])
+                }
+                return (committed + current).trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+
+            finishRecording = {
+                engine.inputNode.removeTap(onBus: 0)
+                engine.stop()
+                continuation.finish()
+                try? session.setActive(false, options: .notifyOthersOnDeactivation)
+                do {
+                    try await analyzer.finalizeAndFinishThroughEndOfInput()
+                    return try await results.value
+                } catch {
+                    results.cancel()
+                    await analyzer.cancelAndFinishNow()
+                    throw error
+                }
+            }
+            call.resolve()
+        }
+    }
+
+    @available(iOS 26.0, *)
+    private static func installSpeechTap(
+        on input: AVAudioInputNode,
+        format: AVAudioFormat,
+        continuation: AsyncStream<AnalyzerInput>.Continuation
+    ) throws {
+        let source = input.outputFormat(forBus: 0)
+        guard source.sampleRate > 0, source.channelCount > 0,
+              let converter = AVAudioConverter(from: source, to: format) else {
+            throw CocoaError(.featureUnsupported)
+        }
+        converter.primeMethod = .none
+        input.installTap(onBus: 0, bufferSize: 1024, format: source) { buffer, _ in
+            let frames = ceil(Double(buffer.frameLength) * format.sampleRate / source.sampleRate)
+            guard frames > 0, let output = AVAudioPCMBuffer(
+                pcmFormat: format, frameCapacity: AVAudioFrameCount(frames) + 64
+            ) else { return }
+            var supplied = false
+            var error: NSError?
+            let status = converter.convert(to: output, error: &error) { _, inputStatus in
+                inputStatus.pointee = supplied ? .noDataNow : .haveData
+                if supplied { return nil }
+                supplied = true
+                return buffer
+            }
+            if status != .error, output.frameLength > 0 {
+                continuation.yield(AnalyzerInput(buffer: output))
+            }
+        }
+    }
+
+    @MainActor private func recordSpeechError(_ error: Error) {
+        let failure = error as NSError
+        speechError = "\(failure.domain) (\(failure.code))"
+    }
+
+    @objc func stop(_ call: CAPPluginCall) {
+        Task { @MainActor in
+            guard let finish = finishRecording, !busy else {
+                call.reject("当前没有可识别的录音。")
+                return
+            }
+            busy = true
+            finishRecording = nil
+            speechStage = "recognizing"
+            defer { busy = false }
+            do {
+                let text = try await finish()
                 characterCount = text.count
                 speechStage = text.isEmpty ? "empty" : "done"
                 call.resolve(["text": text])
             } catch {
-                let failure = error as NSError
-                speechError = "\(failure.domain) (\(failure.code))"
-                call.reject("语音识别失败。首次使用需要联网下载系统语音资源，可以重试。", nil, error)
+                recordSpeechError(error)
+                call.reject("语音识别失败，请查看语音诊断。", nil, error)
             }
         }
     }
