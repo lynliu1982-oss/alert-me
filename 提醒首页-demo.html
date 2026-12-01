@@ -185,7 +185,7 @@
         <div class="repeat-interval-controls">
           <input aria-label="周期数字" type="number" name="repeatInterval" inputmode="numeric" min="1" max="999" step="1" required disabled>
           <select aria-label="周期单位" name="repeatUnit" disabled>
-            <option value="day">天</option><option value="week">周</option><option value="month">个月</option><option value="year">年</option>
+            <option value="hour">小时</option><option value="day">天</option><option value="week">周</option><option value="month">月</option><option value="year">年</option>
           </select>
         </div>
       </fieldset>
@@ -329,7 +329,7 @@
   const calendarStatus = document.querySelector("#calendar-status");
   const calendarBridge = window.shijiCalendar;
   const calendarExport = document.querySelector("#export-calendar");
-  const calendarFrequencies = { day:"DAILY", week:"WEEKLY", month:"MONTHLY", year:"YEARLY" };
+  const calendarFrequencies = { hour:"HOURLY", day:"DAILY", week:"WEEKLY", month:"MONTHLY", year:"YEARLY" };
   let calendarVersion = 0;
 
   function calendarEvent(item) {
@@ -438,15 +438,16 @@
     return node;
   }
 
-  const repeatUnits = { day:"天", week:"周", month:"个月", year:"年" };
+  const repeatUnits = { hour:"小时", day:"天", week:"周", month:"月", year:"年" };
+  const usesCustomRepeat = (unit, interval) => unit === "hour" || (interval > 1 && Boolean(repeatUnits[unit]));
 
   function setOptions(select, value, interval = 1) {
     for (const [key, label] of Object.entries(recurrence)) select.add(new Option(label, key));
-    if (interval > 1 && repeatUnits[value]) {
+    if (usesCustomRepeat(value, interval)) {
       select.add(new Option("每 " + interval + " " + repeatUnits[value], "saved-custom"));
     }
     select.add(new Option("自定义周期", "custom"));
-    select.value = interval > 1 && repeatUnits[value] ? "saved-custom" : value;
+    select.value = usesCustomRepeat(value, interval) ? "saved-custom" : value;
   }
 
   function updateRepeatFields() {
@@ -660,7 +661,7 @@
         setOptions(select, item.repeat, item.repeatInterval);
         select.addEventListener("change", () => {
           if (select.value === "custom") {
-            select.value = item.repeatInterval > 1 ? "saved-custom" : item.repeat;
+            select.value = usesCustomRepeat(item.repeat, item.repeatInterval) ? "saved-custom" : item.repeat;
             openEditor(item);
             fields.repeat.value = "custom";
             updateRepeatFields();
@@ -809,7 +810,7 @@
     for (const name of ["title", "date", "time", "alertDate", "alertTime", "location", "repeat"]) fields[name].value = item[name] || "";
     fields.repeatInterval.value = item.repeatInterval || 1;
     fields.repeatUnit.value = repeatUnits[item.repeat] ? item.repeat : "day";
-    if (item.repeatInterval > 1) fields.repeat.value = "custom";
+    if (usesCustomRepeat(item.repeat, item.repeatInterval)) fields.repeat.value = "custom";
     if (convertingTodo) {
       const nextHour = new Date((Math.floor(Date.now() / 3600000) + 1) * 3600000);
       fields.alertDate.value = fields.date.value = dateFormat.format(nextHour);
@@ -966,10 +967,11 @@
       ? new Date(Math.ceil((+now + delay.minutes * 60000) / 60000) * 60000)
       : undefined;
     if (delay) text = text.replace(delay.text, " ");
-    const customRepeat = take(/每\s*(?:隔\s*)?([0-9]{1,3}|[零〇一二两三四五六七八九十]{1,3})\s*(?:个\s*)?(天|日|星期|礼拜|周|月|年)/);
+    const customRepeat = take(/每\s*(?:隔\s*)?([0-9]{1,3}|[零〇一二两三四五六七八九十]{1,3})\s*(?:个\s*)?(小\s*时|天|日|星期|礼拜|周|月|年)/);
     const interval = customRepeat ? spokenNumber(customRepeat[1]) : 1;
-    const customUnit = interval >= 1 && interval <= 999 && customRepeat
-      ? ({ 天:"day", 日:"day", 星期:"week", 礼拜:"week", 周:"week", 月:"month", 年:"year" })[customRepeat[2]]
+    const hourly = !customRepeat && take(/每\s*(?:个\s*)?小\s*时/);
+    const customUnit = hourly ? "hour" : interval >= 1 && interval <= 999 && customRepeat
+      ? ({ 小时:"hour", 天:"day", 日:"day", 星期:"week", 礼拜:"week", 周:"week", 月:"month", 年:"year" })[customRepeat[2].replace(/\s+/g, "")]
       : undefined;
     const weekly = take(/每(?:个)?(?:星期|礼拜|周)\s*([一二三四五六日天1-7])?/);
     const monthly = take(/每月(?:\s*(?:的)?\s*([\d零〇一二两三四五六七八九十]{1,3})\s*[日号])?/);
