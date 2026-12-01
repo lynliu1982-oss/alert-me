@@ -60,7 +60,7 @@ jobs:
             if (!response.ok) {
               throw Error(path.replace(/\/[0-9a-f-]{36}(\/|$)/g, '/:id$1') +
                 ': HTTP ' + response.status + ' ' + (body.errors ?? []).map(error =>
-                  [error.code, error.source?.pointer, error.title].filter(Boolean).join(' ')).join(', '));
+                  [error.code, error.source?.pointer, error.detail?.replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[email]'), error.title].filter(Boolean).join(' ')).join(', '));
             }
             return body.data;
           }
@@ -101,14 +101,22 @@ jobs:
             if (!members.some(member => member.attributes.email?.toLowerCase() === username.toLowerCase())) {
               const candidates = await get('betaTesters?' + new URLSearchParams({ 'filter[email]': username }));
               const known = candidates.find(candidate => candidate.attributes.email?.toLowerCase() === username.toLowerCase());
+              const registerWithGroup = () => write('betaTesters', {
+                type: 'betaTesters',
+                attributes: { email: username, ...(firstName && { firstName }), ...(lastName && { lastName }) },
+                relationships: { betaGroups: { data: [{ type: 'betaGroups', id: group.id }] } },
+              });
               if (known) {
-                await write('betaGroups/' + group.id + '/relationships/betaTesters',
-                  [{ type: 'betaTesters', id: known.id }]);
+                try {
+                  await write('betaTesters/' + known.id + '/relationships/betaGroups',
+                    [{ type: 'betaGroups', id: group.id }]);
+                } catch (error) {
+                  if (!error.message.includes('HTTP 409')) throw error;
+                  console.log('Existing beta tester association rejected: ' + error.message);
+                  await registerWithGroup();
+                }
               } else {
-                await write('betaTesters', {
-                  type: 'betaTesters', attributes: { email: username, firstName, lastName },
-                  relationships: { betaGroups: { data: [{ type: 'betaGroups', id: group.id }] } },
-                });
+                await registerWithGroup();
               }
               members = await get(memberRoute);
             }
