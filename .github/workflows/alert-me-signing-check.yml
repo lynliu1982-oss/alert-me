@@ -1,4 +1,4 @@
-name: Prepare Alert Me TestFlight archive
+name: Prepare latest AlterMe TestFlight archive
 on:
   push:
     branches: [codex/alert-me-testflight-signing]
