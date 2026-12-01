@@ -163,15 +163,45 @@ class ShijiSpeechPlugin: CAPPlugin, CAPBridgedPlugin {
     let jsName = "ShijiSpeech"
     let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "start", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "stop", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "stop", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "diagnostics", returnType: CAPPluginReturnPromise)
     ]
 
     @MainActor private var recorder: AVAudioRecorder?
     @MainActor private var busy = false
+    @MainActor private var lastLocale: String?
+    @MainActor private var speechStage = "idle"
+    @MainActor private var speechError: String?
+    @MainActor private var characterCount: Int?
+
+    @objc func diagnostics(_ call: CAPPluginCall) {
+        Task { @MainActor in
+            let requested = Locale.autoupdatingCurrent
+            var matched: String?
+            var available = false
+            if #available(iOS 26.0, *) {
+                available = SpeechTranscriber.isAvailable
+                if available {
+                    matched = await SpeechTranscriber.supportedLocale(equivalentTo: requested)?.identifier
+                }
+            }
+            call.resolve([
+                "preferredLanguage": Locale.preferredLanguages.first ?? "—",
+                "requestedLocale": requested.identifier,
+                "matchedLocale": matched ?? "—",
+                "lastLocale": lastLocale ?? "—",
+                "available": available,
+                "stage": speechStage,
+                "error": speechError ?? "—",
+                "characterCount": characterCount.map { String($0) } ?? "—"
+            ])
+        }
+    }
 
     @objc func start(_ call: CAPPluginCall) {
         Task { @MainActor in
             guard #available(iOS 26.0, *), SpeechTranscriber.isAvailable else {
+                speechStage = "unavailable"
                 call.reject("此设备暂不支持苹果原生语音识别。")
                 return
             }
@@ -181,7 +211,12 @@ class ShijiSpeechPlugin: CAPPlugin, CAPBridgedPlugin {
             }
             busy = true
             defer { busy = false }
+            lastLocale = nil
+            speechError = nil
+            characterCount = nil
+            speechStage = "microphonePermission"
             guard await AVAudioApplication.requestRecordPermission() else {
+                speechStage = "microphoneDenied"
                 call.reject("请在 iPhone 设置中允许时记使用麦克风。")
                 return
             }
@@ -202,10 +237,14 @@ class ShijiSpeechPlugin: CAPPlugin, CAPBridgedPlugin {
                     throw CocoaError(.fileWriteUnknown)
                 }
                 recorder = recording
+                speechStage = "recording"
                 call.resolve()
             } catch {
                 try? session.setActive(false, options: .notifyOthersOnDeactivation)
                 try? FileManager.default.removeItem(at: url)
+                speechStage = "recordingFailed"
+                let failure = error as NSError
+                speechError = "\(failure.domain) (\(failure.code))"
                 call.reject("麦克风暂不可用。", nil, error)
             }
         }
@@ -226,15 +265,20 @@ class ShijiSpeechPlugin: CAPPlugin, CAPBridgedPlugin {
                 busy = false
             }
 
+            speechStage = "localeMatch"
             guard let locale = await SpeechTranscriber.supportedLocale(equivalentTo: .autoupdatingCurrent) else {
+                speechStage = "unsupportedLocale"
                 call.reject("当前系统语言暂不支持苹果原生语音识别。")
                 return
             }
+            lastLocale = locale.identifier
             let transcriber = SpeechTranscriber(locale: locale, preset: .transcription)
             do {
+                speechStage = "speechAssets"
                 if let installation = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) {
                     try await installation.downloadAndInstall()
                 }
+                speechStage = "recognizing"
                 let file = try AVAudioFile(forReading: recording.url)
                 let analyzer = SpeechAnalyzer(modules: [transcriber])
                 try await analyzer.start(inputAudioFile: file, finishAfterFile: true)
@@ -242,8 +286,13 @@ class ShijiSpeechPlugin: CAPPlugin, CAPBridgedPlugin {
                 for try await result in transcriber.results where result.isFinal {
                     segments.append(String(result.text.characters))
                 }
-                call.resolve(["text": segments.joined().trimmingCharacters(in: .whitespacesAndNewlines)])
+                let text = segments.joined().trimmingCharacters(in: .whitespacesAndNewlines)
+                characterCount = text.count
+                speechStage = text.isEmpty ? "empty" : "done"
+                call.resolve(["text": text])
             } catch {
+                let failure = error as NSError
+                speechError = "\(failure.domain) (\(failure.code))"
                 call.reject("语音识别失败。首次使用需要联网下载系统语音资源，可以重试。", nil, error)
             }
         }

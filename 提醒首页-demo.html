@@ -16,7 +16,7 @@
   .shell,.dock-inner{inline-size:100%;max-inline-size:var(--content-width);margin-inline:auto;padding-inline:max(var(--gutter),env(safe-area-inset-left,0px)) max(var(--gutter),env(safe-area-inset-right,0px))}
   header{padding:24px 0 16px;display:flex;align-items:center;justify-content:space-between;gap:12px}
   .header-date{font-size:14px;font-weight:650;color:var(--accent);text-align:end;white-space:nowrap}
-  .brand{display:flex;align-items:center;gap:10px;font-size:18px;font-weight:700;letter-spacing:.09em}
+  .brand{border:0;padding:0;background:none;display:flex;align-items:center;gap:10px;font-size:18px;font-weight:700;letter-spacing:.09em}
   .mark{display:grid;place-items:center;width:36px;height:36px;border-radius:13px;background:#f8d58a;color:#684420}
   svg{display:block;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
   main{padding-bottom:145px}
@@ -117,7 +117,7 @@
 <body>
 <div class="shell">
   <header>
-    <div class="brand"><span class="mark"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 20a2 2 0 0 0 4 0"/></svg></span>AlterMe</div>
+    <button class="brand" type="button" id="developer-trigger"><span class="mark"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 20a2 2 0 0 0 4 0"/></svg></span>AlterMe</button>
     <time class="header-date" id="header-date"></time>
   </header>
   <main>
@@ -160,6 +160,14 @@
       <div class="wide" data-scheduled><button type="button" class="filter" id="alarm-choice">闹钟响铃：无闹钟</button></div>
     </div>
     <div class="editor-foot"><button class="pause" type="button" hidden>暂停提醒</button><button class="pause" id="export-calendar" type="button" hidden>导出到日历</button><button class="save" type="submit">保存</button></div>
+  </form>
+</dialog>
+<dialog id="developer-dialog" aria-labelledby="developer-heading">
+  <div class="editor-head"><h2 id="developer-heading">开发者 · 语音诊断</h2></div>
+  <pre id="speech-diagnostics" aria-live="polite" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre>
+  <form method="dialog" class="editor-foot">
+    <button type="button" class="pause" id="refresh-speech-diagnostics">刷新</button>
+    <button type="submit" class="save">关闭</button>
   </form>
 </dialog>
 <dialog id="alarm-permission" aria-labelledby="alarm-permission-heading">
@@ -904,6 +912,59 @@
   });
 
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const developerDialog = document.querySelector("#developer-dialog");
+  const speechDiagnostics = document.querySelector("#speech-diagnostics");
+  let developerTaps = 0;
+  let lastDeveloperTap = 0;
+  let diagnosticsVersion = 0;
+
+  async function refreshSpeechDiagnostics() {
+    const version = ++diagnosticsVersion;
+    const speech = window.Capacitor?.Plugins?.ShijiSpeech;
+    speechDiagnostics.textContent = "正在读取语音诊断…";
+    if (!speech?.diagnostics) {
+      speechDiagnostics.textContent = [
+        "识别引擎：" + (Recognition ? "浏览器语音识别" : "不可用"),
+        "浏览器语言：" + (navigator.language || "—"),
+        "识别配置：" + (Recognition ? "zh-CN" : "—"),
+        "在 iPhone App 内可查看苹果原生识别语言。"
+      ].join("\n");
+      return;
+    }
+    try {
+      const info = await speech.diagnostics();
+      if (version !== diagnosticsVersion) return;
+      const stages = {
+        idle:"尚未录音", unavailable:"原生识别不可用", microphonePermission:"正在检查麦克风权限",
+        microphoneDenied:"麦克风未授权", recordingFailed:"录音启动失败", recording:"录音中",
+        localeMatch:"正在匹配识别语言", unsupportedLocale:"找不到匹配的识别语言",
+        speechAssets:"检查或下载语音资源", recognizing:"读取音频并转译", empty:"转译结果为空", done:"转译完成"
+      };
+      speechDiagnostics.textContent = [
+        "iPhone 首选语言：" + info.preferredLanguage,
+        "App 请求识别语言：" + info.requestedLocale,
+        "当前匹配的识别语言：" + info.matchedLocale,
+        "最近一次使用的识别语言：" + info.lastLocale,
+        "原生识别可用：" + (info.available ? "是" : "否"),
+        "最近阶段：" + (stages[info.stage] || info.stage),
+        "转译字符数：" + info.characterCount,
+        "系统错误：" + info.error
+      ].join("\n");
+    } catch {
+      if (version === diagnosticsVersion) speechDiagnostics.textContent = "无法读取原生语音诊断。";
+    }
+  }
+
+  document.querySelector("#developer-trigger").addEventListener("click", () => {
+    const now = Date.now();
+    if (now - lastDeveloperTap > 1200) developerTaps = 0;
+    lastDeveloperTap = now;
+    if (++developerTaps !== 7) return;
+    developerTaps = 0;
+    if (!developerDialog.open) developerDialog.showModal();
+    void refreshSpeechDiagnostics();
+  });
+  document.querySelector("#refresh-speech-diagnostics").addEventListener("click", refreshSpeechDiagnostics);
   let recognition;
   let nativeRecording = false;
   let nativeBusy = false;
