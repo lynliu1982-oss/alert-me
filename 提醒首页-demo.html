@@ -444,7 +444,12 @@
   function setOptions(select, value, interval = 1) {
     for (const [key, label] of Object.entries(recurrence)) select.add(new Option(label, key));
     if (usesCustomRepeat(value, interval)) {
-      select.add(new Option("每 " + interval + " " + repeatUnits[value], "saved-custom"));
+      const saved = new Option("每 " + interval + " " + repeatUnits[value], "saved-custom");
+      if (value === "day" && interval === 30) {
+        saved.hidden = true;
+        saved.disabled = true;
+      }
+      select.add(saved);
     }
     select.add(new Option("自定义周期", "custom"));
     select.value = usesCustomRepeat(value, interval) ? "saved-custom" : value;
