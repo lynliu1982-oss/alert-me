@@ -36,6 +36,7 @@
   .swipe-area[data-dragging] .card{transition:none;user-select:none}
   .swipe-delete:focus-visible{outline-offset:-4px}
   .card[data-paused="true"],.card[data-done="true"]{background:#f9efe3;border-color:#e9d9c6}
+  .card[data-done="false"]{cursor:pointer}
   .card-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
   .card h2{min-inline-size:0;font-size:19px;line-height:1.35;margin:0;overflow-wrap:anywhere}
   .card[data-done="true"]{--completed-ink:#79685a;color:var(--completed-ink)}
@@ -470,7 +471,11 @@
       if (!gesture.dragging) {
         if (Math.abs(dy) > 10 && Math.abs(dy) >= Math.abs(dx)) { gesture = undefined; return; }
         if (Math.abs(dx) < 9 || Math.abs(dx) < Math.abs(dy) * 1.2) return;
-        if (dx < 0 && !gesture.open) { gesture = undefined; return; }
+        if (dx < 0 && !gesture.open) {
+          suppressSwipeClick = true;
+          gesture = undefined;
+          return;
+        }
         if (closeSwipe !== close) closeSwipe?.();
         gesture.dragging = true;
         area.setAttribute("data-dragging", "");
@@ -640,6 +645,11 @@
         body.append(convert);
       }
       card.append(date, body);
+      if (!item.done) {
+        card.addEventListener("click", event => {
+          if (!event.target.closest("button, select, label")) openEditor(item);
+        });
+      }
       const done = element("button", "done");
       const mark = element("span", "done-mark");
       mark.setAttribute("aria-hidden", "true");
