@@ -19,6 +19,13 @@ function notificationTimes(item, now) {
   const daysElapsed = Math.floor((now + chinaOffset - date.valueOf()) / 86400000);
   const monthsElapsed = (upcoming.getUTCFullYear() - year) * 12 + upcoming.getUTCMonth() - month;
   const interval = Number.isInteger(item.repeatInterval) && item.repeatInterval > 0 ? item.repeatInterval : 1;
+  const hourMs = 60 * 60 * 1000;
+  if (item.repeat === "hour") {
+    const startsAt = date.valueOf() - chinaOffset;
+    const step = interval * hourMs;
+    const first = Math.max(0, Math.floor((now - startsAt) / step) + 1);
+    return Array.from({ length: 12 }, (_, index) => startsAt + (first + index) * step);
+  }
   const elapsed = ({
     day: daysElapsed,
     week: Math.floor(daysElapsed / 7),
