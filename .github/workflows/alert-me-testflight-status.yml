@@ -22,7 +22,7 @@ jobs:
           import { execFileSync } from 'node:child_process';
           import { setTimeout } from 'node:timers/promises';
 
-          const buildNumber = '46548528902';
+          const buildNumber = '46549380337';
           const keyId = process.env.ASC_KEY_ID.match(/\b[A-Z0-9]{10}\b/)[0];
           const issuer = process.env.ASC_ISSUER_ID.match(/\b[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\b/)[0];
           let key = process.env.ASC_KEY_P8.trim().replaceAll('\\n', '\n');
