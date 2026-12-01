@@ -187,6 +187,7 @@ class ShijiSpeechPlugin: CAPPlugin, CAPBridgedPlugin {
                 }
             }
             call.resolve([
+                "displayVersion": Bundle.main.object(forInfoDictionaryKey: "AlterMeDisplayVersion") as? String ?? "",
                 "preferredLanguage": Locale.preferredLanguages.first ?? "—",
                 "requestedLocale": requested.identifier,
                 "matchedLocale": matched ?? "—",

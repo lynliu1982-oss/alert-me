@@ -22,6 +22,8 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>AlterMeDisplayVersion</key>
+	<string>$(ALTERME_DISPLAY_VERSION)</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>时记使用麦克风把你说出的提醒转换成文字。</string>
 	<key>NSAlarmKitUsageDescription</key>

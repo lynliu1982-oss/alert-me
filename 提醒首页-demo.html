@@ -944,6 +944,7 @@
         speechAssets:"检查或下载语音资源", preparing:"准备实时识别", recognizing:"读取音频并转译", empty:"转译结果为空", done:"转译完成"
       };
       speechDiagnostics.textContent = [
+        "版本：" + (info.displayVersion || "—"),
         "iPhone 首选语言：" + info.preferredLanguage,
         "App 请求识别语言：" + info.requestedLocale,
         "当前匹配的识别语言：" + info.matchedLocale,
