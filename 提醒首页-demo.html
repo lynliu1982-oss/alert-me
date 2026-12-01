@@ -162,6 +162,14 @@
     <div class="editor-foot"><button class="pause" type="button" hidden>暂停提醒</button><button class="pause" id="export-calendar" type="button" hidden>导出到日历</button><button class="save" type="submit">保存</button></div>
   </form>
 </dialog>
+<dialog id="alarm-permission" aria-labelledby="alarm-permission-heading">
+  <div class="editor-head"><h2 id="alarm-permission-heading">需要闹钟权限</h2></div>
+  <p id="alarm-permission-message">请在系统设置中允许此 App 使用闹钟。</p>
+  <form method="dialog" class="editor-foot">
+    <button type="submit" class="pause">取消</button>
+    <button type="button" class="save" id="alarm-settings">打开设置</button>
+  </form>
+</dialog>
 <dialog id="alarm-dialog" aria-labelledby="alarm-heading">
   <form method="dialog" id="alarm-form">
     <div class="editor-head"><h2 id="alarm-heading">闹钟响铃</h2><button class="close" type="submit" value="cancel" aria-label="关闭">×</button></div>
@@ -193,7 +201,46 @@
   const alarmDialog = document.querySelector("#alarm-dialog");
   const alarmChoice = document.querySelector("#alarm-choice");
   const alarmOptions = document.querySelector("#alarm-form").elements.ring;
+  const alarmAccess = window.shijiAlarmAccess;
+  const alarmPermission = document.querySelector("#alarm-permission");
+  const alarmPermissionMessage = document.querySelector("#alarm-permission-message");
+  const alarmSettings = document.querySelector("#alarm-settings");
+  let checkingAlarmPermission = false;
   let editedAlarm = false;
+
+  async function allowAlarmAction() {
+    if (!alarmAccess) return true;
+    if (checkingAlarmPermission || alarmPermission.open) return false;
+    checkingAlarmPermission = true;
+    try {
+      const { state } = await alarmAccess.requestAccess();
+      if (state === "authorized") return true;
+      alarmSettings.hidden = state !== "denied";
+      alarmPermissionMessage.textContent = state === "unsupported"
+        ? "系统闹钟需要 iOS 26 或更新版本。"
+        : "请在系统设置的此 App 页面中开启「闹钟」。";
+    } catch {
+      alarmSettings.hidden = false;
+      alarmPermissionMessage.textContent = "无法确认闹钟权限，请前往系统设置检查。";
+    } finally {
+      checkingAlarmPermission = false;
+    }
+    if (!alarmPermission.open) alarmPermission.showModal();
+    return false;
+  }
+
+  alarmSettings.addEventListener("click", async () => {
+    alarmSettings.disabled = true;
+    try {
+      const { opened } = await alarmAccess.openSettings();
+      if (opened) alarmPermission.close();
+      else alarmPermissionMessage.textContent = "请手动打开「设置 → App → Alert Me」，开启「闹钟」。";
+    } catch {
+      alarmPermissionMessage.textContent = "请手动打开「设置 → App → Alert Me」，开启「闹钟」。";
+    } finally {
+      alarmSettings.disabled = false;
+    }
+  });
   let filter = "pending";
   let editingId;
   let closeSwipe;
@@ -556,7 +603,8 @@
         toggle.setAttribute("aria-label", item.title + " · 闹钟");
         toggle.title = item.urgent ? "取消闹钟" : "设为闹钟";
         toggle.setAttribute("aria-checked", item.urgent);
-        toggle.addEventListener("click", () => {
+        toggle.addEventListener("click", async () => {
+          if (!await allowAlarmAction() || !reminders.includes(item) || item.done) return;
           item.urgent = !item.urgent;
           if (item.urgent) item.example = false;
           persist();
@@ -649,9 +697,13 @@
     alarmDialog.returnValue = "";
     alarmDialog.showModal();
   });
-  alarmDialog.addEventListener("close", () => {
+  alarmDialog.addEventListener("close", async () => {
     if (alarmDialog.returnValue !== "confirm") return;
-    editedAlarm = alarmOptions.value === "on";
+    const enable = alarmOptions.value === "on";
+    const targetId = editingId;
+    if (enable && !await allowAlarmAction()) return;
+    if (!dialog.open || editingId !== targetId) return;
+    editedAlarm = enable;
     updateAlarmChoice();
   });
   setOptions(fields.repeat, "none");
@@ -664,7 +716,7 @@
     dialog.close();
     render(item.id, ".title-button");
   });
-  editor.addEventListener("submit", event => {
+  editor.addEventListener("submit", async event => {
     event.preventDefault();
     const item = Object.fromEntries(new FormData(editor));
     item.title = item.title.trim();
@@ -675,7 +727,10 @@
     }
     const existing = reminders.find(reminder => reminder.id === editingId);
     if (!existing || existing.done) return;
-    Object.assign(existing, item, { urgent:!existing.todo && editedAlarm, example:false });
+    const urgent = !existing.todo && editedAlarm;
+    if (urgent && !existing.urgent && !await allowAlarmAction()) return;
+    if (!dialog.open || editingId !== existing.id) return;
+    Object.assign(existing, item, { urgent, example:false });
     feedback.textContent = existing.todo ? "已保存待办" : "已保存提醒";
     dialog.close();
     saveAndShow(existing.id);
@@ -831,7 +886,7 @@
     return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join("-");
   }
 
-  document.querySelector("#composer").addEventListener("submit", event => {
+  document.querySelector("#composer").addEventListener("submit", async event => {
     event.preventDefault();
     const text = phrase.value.trim();
     if (!text) {
@@ -840,6 +895,7 @@
       return;
     }
     const item = { ...draft(text), id:reminderId(), paused:false };
+    if (item.urgent && (!await allowAlarmAction() || phrase.value.trim() !== text)) return;
     reminders.push(item);
     phrase.value = "";
     phrase.blur();

@@ -122,3 +122,11 @@ if (Capacitor.getPlatform() === "ios" && Capacitor.isPluginAvailable("ShijiCalen
   const native = registerPlugin("ShijiAlarms");
   window.shijiCalendarEditor = { open: event => native.openCalendar(event) };
 }
+
+if (Capacitor.getPlatform() === "ios" && Capacitor.isPluginAvailable("ShijiAlarms")) {
+  const alarms = registerPlugin("ShijiAlarms");
+  window.shijiAlarmAccess = {
+    requestAccess: () => alarms.requestAccess(),
+    openSettings: () => alarms.openSettings()
+  };
+}

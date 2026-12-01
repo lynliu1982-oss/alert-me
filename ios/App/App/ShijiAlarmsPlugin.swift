@@ -18,7 +18,41 @@ class ShijiBridgeViewController: CAPBridgeViewController {
 class ShijiAlarmsPlugin: CAPPlugin, CAPBridgedPlugin {
     let identifier = "ShijiAlarmsPlugin"
     let jsName = "ShijiAlarms"
-    let pluginMethods: [CAPPluginMethod] = [CAPPluginMethod(name: "sync", returnType: CAPPluginReturnPromise)]
+    let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "sync", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "requestAccess", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "openSettings", returnType: CAPPluginReturnPromise)
+    ]
+
+    @objc func requestAccess(_ call: CAPPluginCall) {
+        guard #available(iOS 26.0, *) else {
+            call.resolve(["state": "unsupported"])
+            return
+        }
+        Task { @MainActor in
+            let manager = AlarmManager.shared
+            do {
+                var state = manager.authorizationState
+                if state == .notDetermined {
+                    state = try await manager.requestAuthorization()
+                }
+                call.resolve(["state": state == .authorized ? "authorized" : "denied"])
+            } catch {
+                call.reject("无法检查系统闹钟权限", nil, error)
+            }
+        }
+    }
+
+    @objc func openSettings(_ call: CAPPluginCall) {
+        Task { @MainActor in
+            guard let url = URL(string: UIApplication.openSettingsURLString) else {
+                call.resolve(["opened": false])
+                return
+            }
+            let opened = await UIApplication.shared.open(url)
+            call.resolve(["opened": opened])
+        }
+    }
 
     @objc func sync(_ call: CAPPluginCall) {
         guard #available(iOS 26.0, *) else {
