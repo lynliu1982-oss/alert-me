@@ -1,0 +1,93 @@
+name: Check Alert Me TestFlight processing
+on:
+  push:
+    branches: [codex/alert-me-testflight-signing]
+    paths: [.github/workflows/alert-me-testflight-status.yml]
+permissions:
+  statuses: write
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    steps:
+      - name: Read build status from App Store Connect
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node --input-type=module <<'JS'
+          import { sign } from 'node:crypto';
+          import { execFileSync } from 'node:child_process';
+          import { setTimeout } from 'node:timers/promises';
+
+          const buildNumber = '46548528902';
+          const keyId = process.env.ASC_KEY_ID.match(/\b[A-Z0-9]{10}\b/)[0];
+          const issuer = process.env.ASC_ISSUER_ID.match(/\b[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\b/)[0];
+          let key = process.env.ASC_KEY_P8.trim().replaceAll('\\n', '\n');
+          if (!key.includes('BEGIN PRIVATE KEY')) key = Buffer.from(key, 'base64').toString();
+          const encode = value => Buffer.from(JSON.stringify(value)).toString('base64url');
+          function auth() {
+            const now = Math.floor(Date.now() / 1000);
+            const input = [encode({ alg: 'ES256', kid: keyId, typ: 'JWT' }),
+              encode({ iss: issuer, iat: now, exp: now + 120, aud: 'appstoreconnect-v1' })].join('.');
+            return input + '.' + sign('sha256', Buffer.from(input), {
+              key, dsaEncoding: 'ieee-p1363',
+            }).toString('base64url');
+          }
+          async function get(path) {
+            const response = await fetch('https://api.appstoreconnect.apple.com/v1/' + path, {
+              headers: { Authorization: 'Bearer ' + auth() },
+              signal: AbortSignal.timeout(15000),
+            });
+            if (!response.ok) throw Error('App Store Connect API returned HTTP ' + response.status);
+            return (await response.json()).data;
+          }
+          function report(state, description) {
+            console.log(description);
+            const { GITHUB_REPOSITORY: repo, GITHUB_SHA: sha,
+              GITHUB_SERVER_URL: server, GITHUB_RUN_ID: run } = process.env;
+            execFileSync('gh', ['api', '--method', 'POST', `repos/${repo}/statuses/${sha}`,
+              '-f', 'state=' + state, '-f', 'context=alert-me/apple-processing',
+              '-f', 'description=' + description,
+              '-f', `target_url=${server}/${repo}/actions/runs/${run}`]);
+          }
+
+          try {
+            let processingState = 'WAITING_FOR_APPLE';
+            report('pending', processingState);
+            for (let attempt = 0; attempt < 22; attempt++) {
+              const query = new URLSearchParams({
+                'filter[app]': '6841017711',
+                'filter[version]': buildNumber,
+                'fields[builds]': 'version,processingState',
+              });
+              const [build] = await get('builds?' + query);
+              processingState = build?.attributes?.processingState || 'WAITING_FOR_APPLE';
+              if (processingState === 'VALID') {
+                let internalState = 'unverified';
+                let groupCount = 'unverified';
+                try {
+                  const detail = await get('builds/' + build.id + '/buildBetaDetail');
+                  internalState = detail?.attributes?.internalBuildState || 'unverified';
+                  const groups = await get('builds/' + build.id + '/betaGroups');
+                  groupCount = groups.filter(group => group.attributes.isInternalGroup).length;
+                } catch (error) {
+                  console.log(error.message);
+                }
+                report('success', `VALID, internal: ${internalState}, internal groups: ${groupCount}`);
+                process.exit(0);
+              }
+              if (['FAILED', 'INVALID'].includes(processingState)) {
+                report('failure', processingState);
+                process.exit(1);
+              }
+              if (attempt < 21) await setTimeout(15000);
+            }
+            report('pending', processingState);
+          } catch (error) {
+            report('error', error.message.slice(0, 120));
+            process.exit(1);
+          }
+          JS
