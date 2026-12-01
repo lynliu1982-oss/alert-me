@@ -220,7 +220,7 @@ class ShijiSpeechPlugin: CAPPlugin, CAPBridgedPlugin {
 class ShijiCalendarPlugin: CAPPlugin, CAPBridgedPlugin {
     let identifier = "ShijiCalendarPlugin"
     let jsName = "ShijiCalendar"
-    let pluginMethods = [CAPPluginMethod(name: "sync", returnType: CAPPluginReturnPromise)]
+    let pluginMethods: [CAPPluginMethod] = [CAPPluginMethod(name: "sync", returnType: CAPPluginReturnPromise)]
     private let store = EKEventStore()
     private let storageKey = "ShijiCalendarEntries"
 

@@ -2,7 +2,11 @@ name: Prepare latest AlterMe TestFlight archive
 on:
   push:
     branches: [codex/alert-me-testflight-signing]
-    paths: [.github/workflows/alert-me-signing-check.yml]
+    paths:
+      - .github/workflows/alert-me-signing-check.yml
+      - '提醒首页-demo.html'
+      - notifications.js
+      - 'ios/**'
 permissions:
   contents: read
   statuses: write
