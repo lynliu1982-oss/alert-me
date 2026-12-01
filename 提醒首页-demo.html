@@ -46,6 +46,7 @@
   .title-button{font:inherit;text-align:left;border:0;padding:0;background:none;overflow-wrap:anywhere;max-width:100%}
   .title-button:hover{text-decoration:underline;text-underline-offset:4px}
   .event-date{align-self:stretch;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:4px;min-inline-size:3.5rem;padding:7px 9px;border-radius:13px;background:#fbefdc;color:var(--accent);font-variant-numeric:tabular-nums;white-space:nowrap}
+  .todo-label{background:#e4f2e5;color:#355e3e}
   .event-date strong{font-size:19px;letter-spacing:-.035em}
   .event-date span{color:var(--muted);font-size:12px}
   .card-body{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;column-gap:8px}
@@ -576,7 +577,7 @@
       const card = element("div", "card");
       card.dataset.paused = item.paused;
       card.dataset.done = Boolean(item.done);
-      const date = element(item.todo ? "div" : "time", "event-date");
+      const date = item.todo ? element("div", "event-date todo-label") : element("time", "event-date");
       if (item.todo) date.append(element("strong", "", "待办"));
       else {
         date.dateTime = item.date + "T" + item.time;
