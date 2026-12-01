@@ -92,6 +92,9 @@
   .fields label{display:grid;gap:5px;font-size:12px;color:var(--muted);min-width:0}
   .fields .wide{grid-column:1/-1}
   .fields input:not([type=checkbox]),.fields select{display:block;inline-size:100%;min-inline-size:0;max-inline-size:100%;block-size:42px;border:1px solid var(--line);padding:0 8px;border-radius:8px;background:#fff;color:var(--ink)}
+  .repeat-interval{min-inline-size:0;margin:0;padding:0;border:0}
+  .repeat-interval legend{padding:0 0 5px;color:var(--muted);font-size:12px}
+  .repeat-interval-controls{display:grid;grid-template-columns:minmax(0,1fr) minmax(6.5rem,1fr);gap:8px}
   .fields [hidden]{display:none}
   .fields input:is([type=date],[type=time]){-webkit-appearance:none;appearance:none;text-align:start}
   .fields input:is([type=date],[type=time])::-webkit-date-and-time-value{min-height:0;margin:0;text-align:start}
@@ -177,8 +180,15 @@
       <label data-scheduled>提醒日期<input name="alertDate" type="date" required></label>
       <label data-scheduled>提醒时间<input name="alertTime" type="time" required></label>
       <label data-scheduled>提醒频率<select name="repeat"></select></label>
-      <label data-custom-repeat hidden>每隔<input type="number" name="repeatInterval" inputmode="numeric" min="1" max="999" step="1" required disabled></label>
-      <label data-custom-repeat hidden>周期单位<select name="repeatUnit" disabled><option value="day">天</option><option value="week">周</option><option value="month">个月</option><option value="year">年</option></select></label>
+      <fieldset class="wide repeat-interval" id="custom-repeat" hidden>
+        <legend>每隔</legend>
+        <div class="repeat-interval-controls">
+          <input aria-label="周期数字" type="number" name="repeatInterval" inputmode="numeric" min="1" max="999" step="1" required disabled>
+          <select aria-label="周期单位" name="repeatUnit" disabled>
+            <option value="day">天</option><option value="week">周</option><option value="month">个月</option><option value="year">年</option>
+          </select>
+        </div>
+      </fieldset>
       <label>地点<input name="location" maxlength="80" placeholder="选填"></label>
       <div class="wide" data-scheduled><button type="button" class="filter" id="alarm-choice">闹钟响铃：无闹钟</button></div>
     </div>
@@ -441,10 +451,9 @@
 
   function updateRepeatFields() {
     const custom = !fields.repeat.disabled && fields.repeat.value === "custom";
-    for (const group of editor.querySelectorAll("[data-custom-repeat]")) {
-      group.hidden = !custom;
-      group.querySelector("input, select").disabled = !custom;
-    }
+    editor.querySelector("#custom-repeat").hidden = !custom;
+    fields.repeatInterval.disabled = !custom;
+    fields.repeatUnit.disabled = !custom;
   }
 
   function shortDate(date) {
