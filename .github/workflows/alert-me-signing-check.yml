@@ -1,0 +1,19 @@
+name: Alert Me signing check
+on:
+  push:
+    branches: [codex/alert-me-testflight-signing]
+permissions: {}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    env:
+      APP_STORE_CERT_AVAILABLE: ${{ secrets.APP_STORE_CERT_P12 != '' && secrets.APP_STORE_CERT_PASSWORD != '' }}
+      ADHOC_CERT_AVAILABLE: ${{ secrets.ADHOC_CERT_P12 != '' && secrets.ADHOC_CERT_PASSWORD != '' }}
+      ASC_AVAILABLE: ${{ secrets.ASC_KEY_ID != '' && secrets.ASC_ISSUER_ID != '' && secrets.ASC_KEY_P8 != '' }}
+    steps:
+      - name: Check signing inputs
+        run: |
+          printf 'App Store certificate configured: %s\n' "$APP_STORE_CERT_AVAILABLE"
+          printf 'Existing distribution certificate configured: %s\n' "$ADHOC_CERT_AVAILABLE"
+          printf 'App Store Connect API key configured: %s\n' "$ASC_AVAILABLE"
