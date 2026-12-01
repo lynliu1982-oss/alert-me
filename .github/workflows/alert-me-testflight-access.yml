@@ -1,0 +1,87 @@
+name: Inspect Alert Me internal TestFlight access
+on:
+  push:
+    branches: [codex/alert-me-testflight-signing]
+    paths: [.github/workflows/alert-me-testflight-access.yml]
+permissions: {}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Check this build and its internal testers
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          node --input-type=module <<'JS'
+          import { sign } from 'node:crypto';
+          import { execFileSync } from 'node:child_process';
+
+          const buildNumber = '46549380337';
+          const keyId = process.env.ASC_KEY_ID.match(/\b[A-Z0-9]{10}\b/)[0];
+          const issuer = process.env.ASC_ISSUER_ID.match(/\b[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\b/)[0];
+          let key = process.env.ASC_KEY_P8.trim().replaceAll('\\n', '\n');
+          if (!key.includes('BEGIN PRIVATE KEY')) key = Buffer.from(key, 'base64').toString();
+          const encode = value => Buffer.from(JSON.stringify(value)).toString('base64url');
+          function auth() {
+            const now = Math.floor(Date.now() / 1000);
+            const input = [encode({ alg: 'ES256', kid: keyId, typ: 'JWT' }),
+              encode({ iss: issuer, iat: now, exp: now + 120, aud: 'appstoreconnect-v1' })].join('.');
+            return input + '.' + sign('sha256', Buffer.from(input), {
+              key, dsaEncoding: 'ieee-p1363',
+            }).toString('base64url');
+          }
+          async function get(path) {
+            const response = await fetch('https://api.appstoreconnect.apple.com/v1/' + path, {
+              headers: { Authorization: 'Bearer ' + auth() },
+              signal: AbortSignal.timeout(15000),
+            });
+            if (!response.ok) throw Error('App Store Connect API returned HTTP ' + response.status);
+            return (await response.json()).data;
+          }
+
+
+          const appId = '6841017711';
+          const account = 'lynliu1982@gmail.com';
+          async function read(label, route, summarize) {
+            try {
+              const data = await get(route);
+              console.log(label + ' ' + JSON.stringify(summarize(data)));
+              return data;
+            } catch (error) {
+              console.log(label + ' ' + error.message);
+              return [];
+            }
+          }
+          const summarizeGroup = g => ({ id: g.id, name: g.attributes.name,
+            internal: g.attributes.isInternalGroup, automatic: g.attributes.hasAccessToAllBuilds });
+          const alias = person => ({
+            id: person.id,
+            accountEmailMatches: [person.attributes.email, person.attributes.username]
+              .some(value => value?.toLowerCase() === account),
+            roles: person.attributes.roles,
+          });
+          const query = new URLSearchParams({ 'filter[app]': appId, 'filter[version]': buildNumber });
+          const [builds, groups, , voice] = await Promise.all([
+            read('Alert Me build', 'builds?' + query, entries => entries.map(b => ({
+              id: b.id, version: b.attributes.version, state: b.attributes.processingState,
+            }))),
+            read('Alert Me groups', 'betaGroups?filter%5Bapp%5D=' + appId, entries => entries.map(summarizeGroup)),
+            read('App Store Connect users', 'users?limit=200', entries => entries.map(alias)
+              .filter(user => user.accountEmailMatches || user.roles.includes('ACCOUNT_HOLDER'))),
+            read('VoiceBrain app', 'apps?filter%5Bname%5D=VoiceBrain', entries => entries.map(a => ({ id: a.id }))),
+          ]);
+          await Promise.all([
+            ...groups.filter(group => group.attributes?.isInternalGroup).map(group =>
+              read('Alert Me internal group testers ' + group.id,
+                'betaGroups/' + group.id + '/betaTesters?limit=200', entries => ({
+                  count: entries.length, matching: entries.map(alias).filter(user => user.accountEmailMatches),
+                }))),
+            ...builds.map(build => read('Build internal state', 'builds/' + build.id + '/buildBetaDetail',
+              detail => detail.attributes.internalBuildState)),
+            ...voice.map(app => read('VoiceBrain test account', 'apps/' + app.id + '/betaTesters?limit=200',
+              entries => ({ count: entries.length, matching: entries.map(alias).filter(user => user.accountEmailMatches) }))),
+          ]);
+          JS
