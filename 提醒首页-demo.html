@@ -97,6 +97,9 @@
   .fields input:is([type=date],[type=time])::-webkit-date-and-time-value{min-height:0;margin:0;text-align:start}
   .alarm-options{display:grid;gap:10px;padding:0;border:0}
   @media(max-width:360px){.fields{grid-template-columns:minmax(0,1fr)}}
+  .timing-options{display:grid;gap:6px}
+  .timing-option{min-height:44px;padding:8px 12px;text-align:start;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font-size:15px}
+  .timing-option[aria-pressed="true"]{border-color:var(--accent);color:var(--accent);background:#fff6e8}
   .editor-foot{display:flex;align-items:center;gap:12px;margin-top:16px}
   .save{margin-left:auto;background:var(--accent);color:white;border:0;border-radius:10px;padding:9px 13px;white-space:nowrap}
   .pause{color:var(--accent);background:none;border:0;padding:7px 0;text-decoration:underline;font-size:12px}
@@ -151,6 +154,19 @@
     </form>
   </div>
 </div>
+<dialog id="timing-dialog" aria-labelledby="timing-heading">
+  <form method="dialog">
+    <div class="editor-head"><h2 id="timing-heading">提醒时间</h2><button class="close" type="submit" aria-label="关闭" autofocus>×</button></div>
+  </form>
+  <div class="timing-options">
+    <button type="button" class="timing-option" data-minutes="0">准时提醒</button>
+    <button type="button" class="timing-option" data-minutes="15">提前 15 分钟</button>
+    <button type="button" class="timing-option" data-minutes="60">提前 1 小时</button>
+    <button type="button" class="timing-option" data-minutes="240">提前 4 小时</button>
+    <button type="button" class="timing-option" data-minutes="1440">提前一天</button>
+    <button type="button" class="timing-option" id="custom-timing">自定义时间</button>
+  </div>
+</dialog>
 <dialog id="editor" aria-labelledby="editor-heading">
   <form id="editor-form">
     <div class="editor-head"><h2 id="editor-heading">编辑提醒</h2><button class="close" type="button" aria-label="关闭" autofocus>×</button></div>
@@ -205,6 +221,9 @@
   const cards = document.querySelector("#cards");
   const filterButtons = [...document.querySelectorAll("[data-filter]")];
   const dialog = document.querySelector("#editor");
+  const timingDialog = document.querySelector("#timing-dialog");
+  const timingPresets = timingDialog.querySelectorAll("[data-minutes]");
+  let timingItem;
   const editor = document.querySelector("#editor-form");
   const fields = editor.elements;
   const phrase = document.querySelector("#phrase");
@@ -416,10 +435,14 @@
     return month + "-" + day;
   }
 
-  function timingLabel(item) {
+  function timingOffset(item) {
     const event = Date.parse(item.date + "T" + item.time + ":00+08:00");
     const alert = Date.parse(item.alertDate + "T" + item.alertTime + ":00+08:00");
-    const minutes = Math.round((event - alert) / 60000);
+    return Math.round((event - alert) / 60000);
+  }
+
+  function timingLabel(item) {
+    const minutes = timingOffset(item);
     if (minutes === 0) return "准时提醒";
     if (minutes > 0 && minutes % 1440 === 0) return "提前" + minutes / 1440 + "天提醒";
     if (minutes > 0 && minutes % 60 === 0) return "提前" + minutes / 60 + "小时提醒";
@@ -615,7 +638,7 @@
         timing.type = "button";
         timing.title = "提醒时间 " + item.alertDate + " " + item.alertTime;
         timing.setAttribute("aria-label", item.title + " · " + timing.textContent + " · " + timing.title);
-        timing.addEventListener("click", () => openEditor(item));
+        timing.addEventListener("click", () => openTimingMenu(item));
         const toggle = element("button", "alarm-toggle");
         toggle.type = "button";
         toggle.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M5 3 2 6m17-3 3 3M6 19l-2 2m14-2 2 2"/></svg>';
@@ -700,6 +723,38 @@
     render();
   }
   for (const button of filterButtons) button.addEventListener("click", () => changeFilter(button.dataset.filter));
+
+  function openTimingMenu(item) {
+    if (item.todo || item.done || timingDialog.open) return;
+    timingItem = item;
+    const offset = timingOffset(item);
+    for (const button of timingPresets) {
+      button.setAttribute("aria-pressed", Number(button.dataset.minutes) === offset);
+    }
+    timingDialog.showModal();
+  }
+
+  for (const button of timingPresets) {
+    button.addEventListener("click", () => {
+      const item = timingItem;
+      if (!item || !reminders.includes(item) || item.todo || item.done) return;
+      const event = Date.parse(item.date + "T" + item.time + ":00+08:00");
+      if (!Number.isFinite(event)) return;
+      const alert = new Date(event - Number(button.dataset.minutes) * 60000);
+      item.alertDate = dateFormat.format(alert);
+      item.alertTime = clockFormat.format(alert);
+      item.example = false;
+      timingDialog.close();
+      feedback.textContent = "已更新提醒时间";
+      saveAndShow(item.id);
+    });
+  }
+
+  document.querySelector("#custom-timing").addEventListener("click", () => {
+    const item = timingItem;
+    timingDialog.close();
+    if (reminders.includes(item)) openEditor(item);
+  });
 
   function openEditor(item, convert = false) {
     if (!item.id || item.done) return;
@@ -1101,7 +1156,7 @@
   render();
   syncNotifications();
   syncCalendar();
-  setInterval(() => { if (!dialog.open && !alarmDialog.open && !closeSwipe && !cards.contains(document.activeElement)) render(); }, 30000);
+  setInterval(() => { if (!dialog.open && !timingDialog.open && !alarmDialog.open && !closeSwipe && !cards.contains(document.activeElement)) render(); }, 30000);
 </script>
 </body>
 </html>
