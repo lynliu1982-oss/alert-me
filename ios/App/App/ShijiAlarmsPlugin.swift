@@ -38,7 +38,7 @@ class ShijiAlarmsPlugin: CAPPlugin, CAPBridgedPlugin {
                 }
                 call.resolve(["state": state == .authorized ? "authorized" : "denied"])
             } catch {
-                call.reject("无法检查系统闹钟权限", nil, error)
+                call.reject("Could not check alarm access", nil, error)
             }
         }
     }
@@ -66,7 +66,7 @@ class ShijiAlarmsPlugin: CAPPlugin, CAPBridgedPlugin {
             do {
                 call.resolve(try await ShijiAlarmScheduler.sync(alarms, active: active, ask: ask))
             } catch {
-                call.reject("无法更新系统闹钟", nil, error)
+                call.reject("Could not update system alarms", nil, error)
             }
         }
     }
@@ -128,7 +128,7 @@ private enum ShijiAlarmScheduler {
                 let entry = Entry(uuid: UUID(), revision: revision, at: at)
                 let presentation = AlarmPresentation.Alert(
                     title: LocalizedStringResource(stringLiteral: title),
-                    stopButton: AlarmButton(text: "停止", textColor: .white, systemImageName: "stop.fill")
+                    stopButton: AlarmButton(text: "Stop", textColor: .white, systemImageName: "stop.fill")
                 )
                 let attributes = AlarmAttributes(
                     presentation: AlarmPresentation(alert: presentation),
@@ -212,11 +212,11 @@ class ShijiSpeechPlugin: CAPPlugin, CAPBridgedPlugin {
         Task { @MainActor in
             guard #available(iOS 26.0, *), SpeechTranscriber.isAvailable else {
                 speechStage = "unavailable"
-                call.reject("此设备暂不支持苹果原生语音识别。")
+                call.reject("Apple speech recognition is unavailable on this device.")
                 return
             }
             guard !busy, finishRecording == nil else {
-                call.reject("麦克风正在使用。")
+                call.reject("The microphone is already in use.")
                 return
             }
             busy = true
@@ -228,14 +228,14 @@ class ShijiSpeechPlugin: CAPPlugin, CAPBridgedPlugin {
             speechStage = "microphonePermission"
             guard await AVAudioApplication.requestRecordPermission() else {
                 speechStage = "microphoneDenied"
-                call.reject("请在 iPhone 设置中允许使用麦克风。")
+                call.reject("Allow microphone access in iPhone Settings.")
                 return
             }
 
             speechStage = "localeMatch"
             guard let locale = await SpeechTranscriber.supportedLocale(equivalentTo: Self.speechLocale()) else {
                 speechStage = "unsupportedLocale"
-                call.reject("当前系统语言暂不支持苹果原生语音识别。")
+                call.reject("Apple speech recognition does not support the current system language.")
                 return
             }
             lastLocale = locale.identifier
@@ -269,7 +269,7 @@ class ShijiSpeechPlugin: CAPPlugin, CAPBridgedPlugin {
                 await analyzer.cancelAndFinishNow()
                 try? session.setActive(false, options: .notifyOthersOnDeactivation)
                 recordSpeechError(error)
-                call.reject("无法开始实时语音识别。请查看语音诊断。", nil, error)
+                call.reject("Could not start speech recognition. Check Speech Diagnostics.", nil, error)
                 return
             }
 
@@ -353,7 +353,7 @@ class ShijiSpeechPlugin: CAPPlugin, CAPBridgedPlugin {
     @objc func stop(_ call: CAPPluginCall) {
         Task { @MainActor in
             guard let finish = finishRecording, !busy else {
-                call.reject("当前没有可识别的录音。")
+                call.reject("There is no recording to transcribe.")
                 return
             }
             busy = true
@@ -367,7 +367,7 @@ class ShijiSpeechPlugin: CAPPlugin, CAPBridgedPlugin {
                 call.resolve(["text": text])
             } catch {
                 recordSpeechError(error)
-                call.reject("语音识别失败，请查看语音诊断。", nil, error)
+                call.reject("Speech recognition failed. Check Speech Diagnostics.", nil, error)
             }
         }
     }
@@ -424,7 +424,7 @@ class ShijiCalendarPlugin: CAPPlugin, CAPBridgedPlugin {
                 let failure = error as NSError
                 let code = failure.domain == "ShijiCalendar" && failure.code == 1
                     ? "NO_WRITABLE_CALENDAR" : nil
-                call.reject("无法同步日历", code, error)
+                call.reject("Could not sync to Calendar", code, error)
             }
         }
     }
@@ -464,7 +464,7 @@ class ShijiCalendarPlugin: CAPPlugin, CAPBridgedPlugin {
             let existing = stored?.url == marker ? stored : nil
             guard let calendar = existing?.calendar ?? store.defaultCalendarForNewEvents else {
                 throw NSError(domain: "ShijiCalendar", code: 1, userInfo: [
-                    NSLocalizedDescriptionKey: "没有可写入的日历"
+                    NSLocalizedDescriptionKey: "No writable calendar"
                 ])
             }
             let start = Date(timeIntervalSince1970: milliseconds / 1000)
