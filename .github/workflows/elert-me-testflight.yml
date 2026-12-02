@@ -146,3 +146,5 @@ jobs:
           PLIST
           xcodebuild -exportArchive -archivePath "$archive" -exportOptionsPlist "$options" \
             -exportPath "$RUNNER_TEMP/elert-me-export" "${auth[@]}"
+
+# Trigger independent TestFlight build verification (2026-12-02).
