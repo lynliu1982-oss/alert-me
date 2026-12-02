@@ -167,6 +167,7 @@
     <p class="feedback" id="feedback" role="status"></p>
     <p class="feedback" id="notification-status" role="status"></p>
     <p class="feedback" id="calendar-status" role="status"></p>
+    <button type="button" class="filter" id="calendar-access" hidden>开启日历同步</button>
     <button type="button" class="filter" id="exact-settings" hidden>允许准点通知</button>
     <noscript><p class="feedback">当前预览无法运行交互脚本。请在支持 JavaScript 的浏览器中打开网页。</p></noscript>
     <form class="composer" id="composer">
@@ -357,7 +358,7 @@
   }
 
   const calendarStatus = document.querySelector("#calendar-status");
-  const calendarBridge = window.shijiCalendar;
+  const calendarAccess = document.querySelector("#calendar-access");
   const calendarExport = document.querySelector("#export-calendar");
   const calendarFrequencies = { hour:"HOURLY", day:"DAILY", week:"WEEKLY", month:"MONTHLY", year:"YEARLY" };
   let calendarVersion = 0;
@@ -368,21 +369,49 @@
   }
 
   async function syncCalendar(askPermission = false) {
-    if (!calendarBridge) return;
+    const bridge = window.shijiCalendar;
+    if (!bridge) return;
     const version = ++calendarVersion;
     const events = reminders.filter(item => !item.todo && !item.example).map(calendarEvent)
       .filter(event => Number.isFinite(event.startsAt));
     try {
-      const { state } = await calendarBridge.sync(events, askPermission);
+      const { state } = await bridge.sync(events, askPermission);
       if (version !== calendarVersion) return;
-      calendarStatus.textContent = state === "ready"
-        ? (askPermission ? "已同步到系统日历。" : "")
-        : askPermission ? "日历访问未开启，可在系统设置中授权。" : "";
+      const needsAccess = state === "permission" || state === "settings";
+      calendarAccess.hidden = !events.length || !needsAccess;
+      calendarAccess.dataset.action = state === "settings" ? "settings" : "request";
+      calendarAccess.textContent = state === "settings" ? "打开日历权限设置" : "开启日历同步";
+      if (!events.length) {
+        calendarStatus.textContent = "";
+      } else if (needsAccess) {
+        calendarStatus.textContent = "允许完全访问日历后，提醒会自动同步。";
+      } else if (state === "restricted") {
+        calendarStatus.textContent = "此设备限制了日历访问。";
+      } else {
+        calendarStatus.textContent = askPermission ? "已同步到系统日历。" : "";
+      }
     } catch (error) {
-      if (version === calendarVersion) calendarStatus.textContent = "日历同步失败，请检查日历账户后重试。";
+      if (version !== calendarVersion) return;
+      calendarAccess.hidden = true;
+      calendarStatus.textContent = error.code === "NO_WRITABLE_CALENDAR"
+        ? "没有可写入的默认日历，请在系统设置中检查日历账户。"
+        : "暂时无法同步到系统日历。";
       console.error(error);
     }
   }
+
+  calendarAccess.addEventListener("click", async () => {
+    if (calendarAccess.dataset.action !== "settings") {
+      await syncCalendar(true);
+      return;
+    }
+    try {
+      const { opened } = await window.shijiCalendar.openSettings();
+      if (!opened) calendarStatus.textContent = "请在系统设置中为 Alert Me 开启日历完全访问权限。";
+    } catch {
+      calendarStatus.textContent = "请在系统设置中为 Alert Me 开启日历完全访问权限。";
+    }
+  });
 
   calendarExport.addEventListener("click", async () => {
     const item = reminders.find(reminder => reminder.id === editingId);
@@ -895,7 +924,7 @@
     updateAlarmChoice();
     updateEditorKind(Boolean(editingTodo), create);
     pauseButton.hidden = create || Boolean(item.todo);
-    calendarExport.hidden = create || Boolean(item.todo) || Boolean(calendarBridge);
+    calendarExport.hidden = create || Boolean(item.todo) || Boolean(window.shijiCalendar);
     calendarExport.textContent = window.shijiCalendarEditor ? "添加到日历" : "导出到日历";
     pauseButton.textContent = item.paused ? "恢复提醒" : "暂停提醒";
     dialog.showModal();
