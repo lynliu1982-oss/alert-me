@@ -377,7 +377,10 @@ class ShijiSpeechPlugin: CAPPlugin, CAPBridgedPlugin {
 class ShijiCalendarPlugin: CAPPlugin, CAPBridgedPlugin {
     let identifier = "ShijiCalendarPlugin"
     let jsName = "ShijiCalendar"
-    let pluginMethods: [CAPPluginMethod] = [CAPPluginMethod(name: "sync", returnType: CAPPluginReturnPromise)]
+    let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "sync", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "openSettings", returnType: CAPPluginReturnPromise)
+    ]
     private let store = EKEventStore()
     private let storageKey = "ShijiCalendarEntries"
 
@@ -386,14 +389,19 @@ class ShijiCalendarPlugin: CAPPlugin, CAPBridgedPlugin {
         let ask = call.getBool("askPermission") ?? false
         Task { @MainActor in
             do {
-                if EKEventStore.authorizationStatus(for: .event) == .notDetermined && ask && !events.isEmpty {
+                var status = EKEventStore.authorizationStatus(for: .event)
+                if ask && !events.isEmpty {
+                    var granted = false
                     if #available(iOS 17.0, *) {
-                        _ = try await store.requestFullAccessToEvents()
-                    } else {
-                        _ = try await store.requestAccess(to: .event)
+                        if status == .notDetermined || status == .writeOnly {
+                            granted = try await store.requestFullAccessToEvents()
+                        }
+                    } else if status == .notDetermined {
+                        granted = try await store.requestAccess(to: .event)
                     }
+                    if granted { store.reset() }
+                    status = EKEventStore.authorizationStatus(for: .event)
                 }
-                let status = EKEventStore.authorizationStatus(for: .event)
                 let authorized: Bool
                 if #available(iOS 17.0, *) {
                     authorized = status == .fullAccess
@@ -401,14 +409,34 @@ class ShijiCalendarPlugin: CAPPlugin, CAPBridgedPlugin {
                     authorized = status == .authorized
                 }
                 guard authorized else {
-                    call.resolve(["state": "permission"])
+                    let state: String
+                    switch status {
+                    case .notDetermined: state = "permission"
+                    case .restricted: state = "restricted"
+                    default: state = "settings"
+                    }
+                    call.resolve(["state": state])
                     return
                 }
                 try updateEvents(events)
                 call.resolve(["state": "ready"])
             } catch {
-                call.reject("无法同步日历", nil, error)
+                let failure = error as NSError
+                let code = failure.domain == "ShijiCalendar" && failure.code == 1
+                    ? "NO_WRITABLE_CALENDAR" : nil
+                call.reject("无法同步日历", code, error)
             }
+        }
+    }
+
+    @objc func openSettings(_ call: CAPPluginCall) {
+        Task { @MainActor in
+            guard let url = URL(string: UIApplication.openSettingsURLString) else {
+                call.resolve(["opened": false])
+                return
+            }
+            let opened = await UIApplication.shared.open(url)
+            call.resolve(["opened": opened])
         }
     }
 
