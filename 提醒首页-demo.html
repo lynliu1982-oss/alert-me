@@ -48,7 +48,7 @@
   .swipe-area .card{position:relative;transform:var(--swipe-transform,none);transition:transform .18s ease-out}
   .swipe-area[data-dragging] .card{transition:none;user-select:none}
   .swipe-delete:focus-visible{outline-offset:-4px}
-  .card[data-paused="true"],.card[data-done="true"]{background:#f9efe3;border-color:#e9d9c6}
+  .card[data-done="true"]{background:#f9efe3;border-color:#e9d9c6}
   .card[data-done="false"]{cursor:pointer}
   .card-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
   .card h2{min-inline-size:0;font-size:19px;line-height:1.35;margin:0;overflow-wrap:anywhere}
@@ -104,7 +104,7 @@
   .fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
   .fields label{display:grid;gap:5px;font-size:12px;color:var(--muted);min-width:0}
   .fields .wide{grid-column:1/-1}
-  .fields input:not([type=checkbox]),.fields select{display:block;inline-size:100%;min-inline-size:0;max-inline-size:100%;block-size:42px;border:1px solid var(--line);padding:0 8px;border-radius:8px;background:#fff;color:var(--ink)}
+  .fields input:not([type=checkbox]),.fields select{display:block;inline-size:100%;min-inline-size:0;max-inline-size:100%;block-size:42px;font-size:16px;border:1px solid var(--line);padding:0 8px;border-radius:8px;background:#fff;color:var(--ink)}
   .repeat-interval{min-inline-size:0;margin:0;padding:0;border:0}
   .repeat-interval legend{padding:0 0 5px;color:var(--muted);font-size:12px}
   .repeat-interval-controls{display:grid;grid-template-columns:minmax(0,1fr) minmax(6.5rem,1fr);gap:8px}
@@ -116,7 +116,11 @@
   .timing-options{display:grid;gap:6px}
   .timing-option{min-height:44px;padding:8px 12px;text-align:start;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font-size:15px}
   .timing-option[aria-pressed="true"]{border-color:var(--accent);color:var(--accent);background:#fff6e8}
-  .editor-foot{display:flex;align-items:center;gap:12px;margin-top:16px}
+  .editor-foot{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:16px}
+  .create-kind:not([hidden]){display:flex;gap:6px;flex-wrap:wrap}
+  .create-kind button,#alarm-choice{min-height:40px;border:1px solid #e4d5c2;border-radius:10px;background:#fffdfa;padding:6px 9px;color:var(--accent);font-size:13px}
+  .create-kind button[aria-pressed="true"]{border-color:#d9b66a;background:#f9e2ad;color:#573820;font-weight:700}
+  .create-kind button[data-kind="todo"][aria-pressed="true"]{border-color:#98bb9b;background:#e3f0e2;color:#355e3e}
   .save{margin-left:auto;background:var(--accent);color:white;border:0;border-radius:10px;padding:9px 13px;white-space:nowrap}
   .pause{color:var(--accent);background:none;border:0;padding:7px 0;text-decoration:underline;font-size:12px}
   @media(max-width:540px){
@@ -189,7 +193,7 @@
   <form id="editor-form">
     <div class="editor-head"><h2 id="editor-heading">编辑提醒</h2><button class="close" type="button" aria-label="关闭" autofocus>×</button></div>
     <div class="fields">
-      <label class="wide">提醒内容<input name="title" maxlength="140" required></label>
+      <label class="wide"><span id="editor-title-label">提醒内容</span><input name="title" maxlength="140" required></label>
       <label data-scheduled>事件日期<input name="date" type="date" required></label>
       <label data-scheduled>事件时间<input name="time" type="time" required></label>
       <label data-scheduled>提醒日期<input name="alertDate" type="date" required></label>
@@ -204,10 +208,15 @@
           </select>
         </div>
       </fieldset>
-      <label>地点<input name="location" maxlength="80" placeholder="选填"></label>
+      <label id="editor-location">地点<input name="location" maxlength="80" placeholder="选填"></label>
       <div class="wide" data-scheduled><button type="button" class="filter" id="alarm-choice">闹钟响铃：无闹钟</button></div>
     </div>
-    <div class="editor-foot"><button class="pause" type="button" hidden>暂停提醒</button><button class="pause" id="export-calendar" type="button" hidden>导出到日历</button><button class="save" type="submit">保存</button></div>
+    <div class="editor-foot">
+      <div class="create-kind" id="create-kind" role="group" aria-label="添加类型" hidden>
+        <button type="button" data-kind="reminder" aria-pressed="true">添加提醒</button>
+        <button type="button" data-kind="todo" aria-pressed="false">添加待办</button>
+      </div>
+      <button class="pause" type="button" hidden>暂停提醒</button><button class="pause" id="export-calendar" type="button" hidden>导出到日历</button><button class="save" type="submit">保存</button></div>
   </form>
 </dialog>
 <dialog id="developer-dialog" aria-labelledby="developer-heading">
@@ -231,7 +240,7 @@
     <div class="editor-head"><h2 id="alarm-heading">闹钟响铃</h2><button class="close" type="submit" value="cancel" aria-label="关闭">×</button></div>
     <fieldset class="alarm-options" aria-label="响铃方式">
       <label><input type="radio" name="ring" value="off" checked>无闹钟</label>
-      <label><input type="radio" name="ring" value="on">闹钟响铃</label>
+      <label><input type="radio" name="ring" value="on">有闹钟</label>
     </fieldset>
     <div class="editor-foot"><button class="save" type="submit" value="confirm">确定</button></div>
   </form>
@@ -253,6 +262,12 @@
   let timingItem;
   const editor = document.querySelector("#editor-form");
   const fields = editor.elements;
+  const createKind = document.querySelector("#create-kind");
+  const kindButtons = createKind.querySelectorAll("button");
+  const editorHeading = document.querySelector("#editor-heading");
+  const editorTitleLabel = document.querySelector("#editor-title-label");
+  const editorLocation = document.querySelector("#editor-location");
+  const scheduledFields = editor.querySelectorAll("[data-scheduled]");
   const phrase = document.querySelector("#phrase");
   const mic = document.querySelector("#mic");
   const feedback = document.querySelector("#feedback");
@@ -828,15 +843,40 @@
   });
 
   document.querySelector("#manual-add").addEventListener("click", () => {
-    const next = new Date(Date.now() + 3600000);
-    manualItem = {id:reminderId(), title:"", todo:filter === "todo", date:dateFormat.format(next), time:clockFormat.format(next), alertDate:dateFormat.format(next), alertTime:clockFormat.format(next), repeat:"none", paused:false};
-    openEditor(manualItem);
-    document.querySelector("#editor-heading").textContent = manualItem.todo ? "新建待办" : "新建提醒";
-    pauseButton.hidden = calendarExport.hidden = true;
+    const item = { id:reminderId(), title:"", todo:false, paused:false };
+    manualItem = item;
+    openEditor(item);
   });
+
+  function updateEditorKind(todo, creating) {
+    createKind.hidden = !creating;
+    for (const button of kindButtons) {
+      button.setAttribute("aria-pressed", (button.dataset.kind === "todo") === todo);
+    }
+    editorTitleLabel.textContent = todo ? "标题" : "提醒内容";
+    editorLocation.hidden = fields.location.disabled = creating && todo;
+    for (const group of scheduledFields) {
+      group.hidden = todo;
+      const field = group.querySelector("input, select");
+      if (field) field.disabled = todo;
+    }
+    updateRepeatFields();
+    editorHeading.textContent = creating ? (todo ? "手动添加待办" : "手动添加提醒")
+      : convertingTodo ? "设为提醒" : todo ? "编辑待办" : "编辑提醒";
+  }
+
+  for (const button of kindButtons) {
+    button.addEventListener("click", () => {
+      if (!manualItem) return;
+      manualItem.todo = button.dataset.kind === "todo";
+      updateEditorKind(manualItem.todo, true);
+    });
+  }
+
   function openEditor(item, convert = false) {
     if (!item.id || item.done) return;
     editingId = item.id;
+    const create = item === manualItem;
     convertingTodo = Boolean(item.todo && convert);
     customAlertDate = false;
     customAlertTime = false;
@@ -845,7 +885,7 @@
     fields.repeatInterval.value = item.repeatInterval || 1;
     fields.repeatUnit.value = repeatUnits[item.repeat] ? item.repeat : "day";
     if (usesCustomRepeat(item.repeat, item.repeatInterval)) fields.repeat.value = "custom";
-    if (convertingTodo) {
+    if (convertingTodo || create) {
       const nextHour = new Date((Math.floor(Date.now() / 3600000) + 1) * 3600000);
       fields.alertDate.value = fields.date.value = dateFormat.format(nextHour);
       fields.alertTime.value = fields.time.value = clockFormat.format(nextHour);
@@ -853,30 +893,24 @@
     }
     editedAlarm = !item.todo && Boolean(item.urgent);
     updateAlarmChoice();
-    document.querySelector("#editor-heading").textContent = convertingTodo ? "设为提醒" : editingTodo ? "编辑待办" : "编辑提醒";
-    for (const group of editor.querySelectorAll("[data-scheduled]")) {
-      group.hidden = Boolean(editingTodo);
-      const field = group.querySelector("input, select");
-      if (field) field.disabled = Boolean(editingTodo);
-    }
-    updateRepeatFields();
-    pauseButton.hidden = Boolean(item.todo);
-    calendarExport.hidden = Boolean(item.todo) || Boolean(calendarBridge);
+    updateEditorKind(Boolean(editingTodo), create);
+    pauseButton.hidden = create || Boolean(item.todo);
+    calendarExport.hidden = create || Boolean(item.todo) || Boolean(calendarBridge);
     calendarExport.textContent = window.shijiCalendarEditor ? "添加到日历" : "导出到日历";
     pauseButton.textContent = item.paused ? "恢复提醒" : "暂停提醒";
     dialog.showModal();
   }
   fields.date.addEventListener("input", () => {
-    if (convertingTodo && !customAlertDate) fields.alertDate.value = fields.date.value;
+    if ((convertingTodo || (manualItem && !manualItem.todo)) && !customAlertDate) fields.alertDate.value = fields.date.value;
   });
   fields.time.addEventListener("input", () => {
-    if (convertingTodo && !customAlertTime) fields.alertTime.value = fields.time.value;
+    if ((convertingTodo || (manualItem && !manualItem.todo)) && !customAlertTime) fields.alertTime.value = fields.time.value;
   });
   fields.alertDate.addEventListener("input", () => { customAlertDate = true; });
   fields.alertTime.addEventListener("input", () => { customAlertTime = true; });
 
   function updateAlarmChoice() {
-    alarmChoice.textContent = "闹钟响铃：" + (editedAlarm ? "已开启" : "无闹钟");
+    alarmChoice.textContent = "闹钟响铃：" + (editedAlarm ? "有闹钟" : "无闹钟");
   }
   alarmChoice.addEventListener("click", () => {
     alarmOptions.value = editedAlarm ? "on" : "off";
@@ -895,7 +929,9 @@
   setOptions(fields.repeat, "none");
   fields.repeat.addEventListener("change", updateRepeatFields);
   dialog.querySelector(".close").addEventListener("click", () => dialog.close());
-  dialog.addEventListener("close", () => { manualItem = null; });
+  dialog.addEventListener("close", () => {
+    if (!dialog.open) manualItem = null;
+  });
   pauseButton.addEventListener("click", () => {
     const item = reminders.find(reminder => reminder.id === editingId);
     item.paused = !item.paused;
