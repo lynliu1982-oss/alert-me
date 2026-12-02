@@ -168,7 +168,16 @@ jobs:
             if (!group.attributes.hasAccessToAllBuilds) {
               const builds = await get('betaGroups/' + group.id + '/builds?limit=200');
               if (!builds.some(entry => entry.id === build.id)) {
-                await write('betaGroups/' + group.id + '/relationships/builds', [{ type: 'builds', id: build.id }]);
+                for (let attempt = 0; ; attempt++) {
+                  try {
+                    await write('betaGroups/' + group.id + '/relationships/builds', [{ type: 'builds', id: build.id }]);
+                    break;
+                  } catch (error) {
+                    if (!error.message.includes('HTTP 404 NOT_FOUND') || attempt >= 10) throw error;
+                    console.log('Apple has processed the build, but TestFlight distribution has not caught up.');
+                    await new Promise(resolve => setTimeout(resolve, 15000));
+                  }
+                }
               }
             }
             const builds = await get('betaGroups/' + group.id + '/builds?limit=200');
