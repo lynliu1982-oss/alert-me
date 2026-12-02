@@ -2,7 +2,7 @@ name: Upload and assign Alert Me TestFlight build
 on:
   push:
     branches: [codex/alert-me-testflight-signing]
-    paths: [alert-me-transfer/testflight/46815808228.ipa.b64, .github/workflows/alert-me-testflight-distribution.yml]
+    paths: [alert-me-transfer/testflight/46873683139.ipa.b64, .github/workflows/alert-me-testflight-distribution.yml]
 permissions:
   contents: read
   statuses: write
@@ -43,18 +43,22 @@ jobs:
           PY
           api_key=$(cat asc-key-id)
           issuer=$(cat asc-issuer-id)
-          package="$GITHUB_WORKSPACE/alert-me-transfer/testflight/46815808228.ipa.b64"
-          [[ $(git hash-object "$package") == 5bf9973a172ade4317147ac1776ed5b287277bfd ]]
+          package="$GITHUB_WORKSPACE/alert-me-transfer/testflight/46873683139.ipa.b64"
+          [[ $(git hash-object "$package") == a5b9b130bbd25da596abd3a2c90c44660ffe4c15 ]]
           base64 -D -i "$package" -o AlertMe-TestFlight.ipa
           ditto -x -k AlertMe-TestFlight.ipa .
           app=Payload/App.app
           [[ $(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist") == com.lennywang1331.elertme ]]
-          [[ $(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$app/Info.plist") == 46815808228 ]]
-          grep -Fq '<header class="page-header">' "$app/public/index.html"
+          [[ $(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$app/Info.plist") == 46873683139 ]]
+          grep -Fq '开启日历同步' "$app/public/index.html"
+          grep -Fq 'NO_WRITABLE_CALENDAR' "$app/public/index.html"
           grep -Fq '.composer[data-mode="todo"] .send{background:#77aa7d' "$app/public/index.html"
           codesign --verify --deep --strict "$app"
-          printf 'Build %s · %s\n' '46815808228' "$(/usr/libexec/PlistBuddy -c 'Print AlterMeDisplayVersion' "$app/Info.plist")"
-          xcrun altool --upload-app -f AlertMe-TestFlight.ipa --type ios --apiKey "$api_key" --apiIssuer "$issuer"
+          printf 'Build %s · %s\n' '46873683139' "$(/usr/libexec/PlistBuddy -c 'Print AlterMeDisplayVersion' "$app/Info.plist")"
+          if ! xcrun altool --upload-app -f AlertMe-TestFlight.ipa --type ios --apiKey "$api_key" --apiIssuer "$issuer" 2>&1 | tee apple-upload.log; then
+            grep -Fq 'ENTITY_ERROR.RELATIONSHIP.INVALID.INVALID_STATE' apple-upload.log
+            echo "Apple reported a delivery state conflict. Checking whether the build was accepted."
+          fi
       - name: Report upload result
         if: always()
         env:
@@ -80,7 +84,7 @@ jobs:
           import { sign } from 'node:crypto';
           import { execFileSync } from 'node:child_process';
 
-          const buildNumber = '46815808228';
+          const buildNumber = '46873683139';
           const keyId = process.env.ASC_KEY_ID.match(/\b[A-Z0-9]{10}\b/)[0];
           const issuer = process.env.ASC_ISSUER_ID.match(/\b[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\b/)[0];
           let key = process.env.ASC_KEY_P8.trim().replaceAll('\\n', '\n');
@@ -144,7 +148,7 @@ jobs:
               const state = upload.attributes.state;
               console.log('Apple delivery state: ' + JSON.stringify(state));
             }
-            const attempts = uploads.some(entry => entry.attributes.cfBundleVersion === buildNumber) ? 96 : 8;
+            const attempts = 96;
             for (let attempt = 0; attempt < attempts; attempt++) {
               [build] = await get(buildRoute);
               const state = build?.attributes?.processingState;
