@@ -1,0 +1,37 @@
+name: Stage compiled Alert Me archive
+on:
+  push:
+    branches: [codex/alert-me-testflight-signing]
+    paths: [.github/workflows/alert-me-stage-archive.yml]
+permissions:
+  actions: read
+  contents: write
+  statuses: write
+jobs:
+  stage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Stage the verified build for signing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/15597286345/zip" > "$RUNNER_TEMP/archive.zip"
+          echo "e9561682ca29e7980af545ec0b699d61b81b7f599416e0757e8ee43989cf354c  $RUNNER_TEMP/archive.zip" | sha256sum -c -
+          mkdir -p alert-me-transfer/compiled
+          unzip -p "$RUNNER_TEMP/archive.zip" AlertMe-app.zip | base64 -w0 > alert-me-transfer/compiled/46868726115.b64
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add alert-me-transfer/compiled/46868726115.b64
+          git commit -m 'Stage verified calendar sync build'
+          git push
+      - name: Report archive transfer
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESULT: ${{ job.status }}
+        run: |
+          state=failure
+          if [[ "$RESULT" == success ]]; then state=success; fi
+          gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" -f state="$state" -f context=alert-me/stage-archive -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" >/dev/null
