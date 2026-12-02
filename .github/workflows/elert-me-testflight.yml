@@ -1,8 +1,8 @@
 name: elert me TestFlight
 on:
   push:
-    branches: [codex/shiji-ios-speech]
-    paths: ['.github/workflows/elert-me-testflight.yml']
+    branches: [codex/shiji-ios-speech, codex/alert-me-testflight-signing]
+    paths: ['.github/workflows/elert-me-testflight.yml', '提醒首页-demo.html', 'notifications.js', 'ios/**']
   workflow_dispatch:
 permissions:
   contents: read
@@ -101,7 +101,7 @@ jobs:
           archive="$RUNNER_TEMP/elert-me.xcarchive"
           xcodebuild archive -project ios/App/App.xcodeproj -scheme App -configuration Release \
             -destination 'generic/platform=iOS' -archivePath "$archive" "${auth[@]}" \
-            DEVELOPMENT_TEAM="$TEAM_ID" CODE_SIGN_STYLE=Automatic CURRENT_PROJECT_VERSION="$GITHUB_RUN_ID"
+            DEVELOPMENT_TEAM="$TEAM_ID" CODE_SIGN_STYLE=Automatic CURRENT_PROJECT_VERSION="$GITHUB_RUN_ID" ALTERME_DISPLAY_VERSION="$(TZ=Asia/Shanghai date '+v%Y%m%d-%H%M')"
           options="$RUNNER_TEMP/ExportOptions.plist"
           cat > "$options" <<PLIST
           <?xml version="1.0" encoding="UTF-8"?>
