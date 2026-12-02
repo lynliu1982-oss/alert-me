@@ -209,7 +209,6 @@
           </select>
         </div>
       </fieldset>
-      <label id="editor-location">地点<input name="location" maxlength="80" placeholder="选填"></label>
       <div class="wide" data-scheduled><button type="button" class="filter" id="alarm-choice">闹钟响铃：无闹钟</button></div>
     </div>
     <div class="editor-foot">
@@ -267,7 +266,6 @@
   const kindButtons = createKind.querySelectorAll("button");
   const editorHeading = document.querySelector("#editor-heading");
   const editorTitleLabel = document.querySelector("#editor-title-label");
-  const editorLocation = document.querySelector("#editor-location");
   const scheduledFields = editor.querySelectorAll("[data-scheduled]");
   const phrase = document.querySelector("#phrase");
   const mic = document.querySelector("#mic");
@@ -883,7 +881,6 @@
       button.setAttribute("aria-pressed", (button.dataset.kind === "todo") === todo);
     }
     editorTitleLabel.textContent = todo ? "标题" : "提醒内容";
-    editorLocation.hidden = fields.location.disabled = creating && todo;
     for (const group of scheduledFields) {
       group.hidden = todo;
       const field = group.querySelector("input, select");
@@ -910,7 +907,7 @@
     customAlertDate = false;
     customAlertTime = false;
     const editingTodo = item.todo && !convertingTodo;
-    for (const name of ["title", "date", "time", "alertDate", "alertTime", "location", "repeat"]) fields[name].value = item[name] || "";
+    for (const name of ["title", "date", "time", "alertDate", "alertTime", "repeat"]) fields[name].value = item[name] || "";
     fields.repeatInterval.value = item.repeatInterval || 1;
     fields.repeatUnit.value = repeatUnits[item.repeat] ? item.repeat : "day";
     if (usesCustomRepeat(item.repeat, item.repeatInterval)) fields.repeat.value = "custom";
