@@ -1244,7 +1244,7 @@
     const alert = new Date(eventTime - (advanceAmount > 0 ? advanceAmount * advanceUnit * 60000 : 0));
     if (customUnit) text = text.replace(/^\s*从(?=\s*开始)/, "").replace(/^\s*开始(?=[\s，,。]|$)/, "");
     const title = text.replace(/(?:请\s*)?(?:帮我\s*)?提醒我?|[，,。；;]+/g, " ")
-      .trim().replace(/\s+/g, " ");
+      .trim().replace(/\s+/g, " ").replace(/\s+([.!?])/g, "$1");
 
     if (!(relative || explicit || weekday || recognizedTime || relativeTimestamp || repeat !== "none")) {
       return { title:title || "New To-do", todo:true, location:place?.[1].trim() || "", urgent:false };
