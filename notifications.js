@@ -118,7 +118,7 @@ if (Capacitor.isNativePlatform()) {
   };
 }
 
-if (Capacitor.getPlatform() === "ios" && Capacitor.isPluginAvailable("ShijiCalendar")) {
+if (Capacitor.getPlatform() === "ios") {
   const calendar = registerPlugin("ShijiCalendar");
   let calendarQueue = Promise.resolve();
   window.shijiCalendar = {
@@ -126,7 +126,8 @@ if (Capacitor.getPlatform() === "ios" && Capacitor.isPluginAvailable("ShijiCalen
       const work = calendarQueue.then(() => calendar.sync({ events, askPermission }));
       calendarQueue = work.catch(() => {});
       return work;
-    }
+    },
+    openSettings: () => calendar.openSettings()
   };
 } else if (Capacitor.getPlatform() === "android" && Capacitor.isPluginAvailable("ShijiAlarms")) {
   const native = registerPlugin("ShijiAlarms");
