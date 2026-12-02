@@ -1051,6 +1051,7 @@
 
   function englishSchedule(input, now) {
     if (!/[a-z]/i.test(input)) return input;
+    input = input.replace(/\b(\d+(?:\.\d+)?)(?=(?:minutes?|hours?|days?|weeks?|months?|years?)\b)/gi, "$1 ");
     const weekdays = ["sunday","monday","tuesday","wednesday","thursday","friday","saturday"];
     const months = ["january","february","march","april","may","june","july","august","september","october","november","december"];
     const small = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split(" ");
