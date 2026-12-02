@@ -19,7 +19,7 @@ jobs:
           import { sign } from 'node:crypto';
           import { execFileSync } from 'node:child_process';
 
-          const buildNumber = '46633354177';
+          const buildNumber = '46796046351';
           const keyId = process.env.ASC_KEY_ID.match(/\b[A-Z0-9]{10}\b/)[0];
           const issuer = process.env.ASC_ISSUER_ID.match(/\b[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\b/)[0];
           let key = process.env.ASC_KEY_P8.trim().replaceAll('\\n', '\n');
@@ -88,51 +88,12 @@ jobs:
             }
             if (build?.attributes?.processingState !== 'VALID') throw Error('Apple has not finished processing the build.');
             const groups = await get('betaGroups?' + new URLSearchParams({ 'filter[app]': appId }));
-            let group = groups.find(candidate => candidate.attributes.name === groupName);
-            if (group) {
-              if (!group.attributes.isInternalGroup) throw Error('The existing group is not internal.');
-              const members = await get('betaGroups/' + group.id + '/betaTesters?limit=200');
-              if (members.some(member => member.attributes.email?.toLowerCase() !== username.toLowerCase())) {
-                throw Error('The existing group contains someone other than the account holder.');
-              }
-            } else {
-              group = await write('betaGroups', {
-                type: 'betaGroups',
-                attributes: { name: groupName, isInternalGroup: true, hasAccessToAllBuilds: false },
-                relationships: { app: { data: { type: 'apps', id: appId } } },
-              });
-              if (!group?.attributes?.isInternalGroup) throw Error('Apple did not confirm an internal group.');
-              console.log('Created the private internal group.');
-            }
-
-            const memberRoute = 'betaGroups/' + group.id + '/betaTesters?limit=200';
-            let members = await get(memberRoute);
-            if (!members.some(member => member.attributes.email?.toLowerCase() === username.toLowerCase())) {
-              const candidates = await get('betaTesters?' + new URLSearchParams({ 'filter[email]': username }));
-              const known = candidates.find(candidate => candidate.attributes.email?.toLowerCase() === username.toLowerCase());
-              const registerWithGroup = () => write('betaTesters', {
-                type: 'betaTesters',
-                attributes: { email: username, ...(firstName && { firstName }), ...(lastName && { lastName }) },
-                relationships: { betaGroups: { data: [{ type: 'betaGroups', id: group.id }] } },
-              });
-              if (known) {
-                try {
-                  await write('betaTesters/' + known.id + '/relationships/betaGroups',
-                    [{ type: 'betaGroups', id: group.id }]);
-                } catch (error) {
-                  if (!error.message.includes('HTTP 409')) throw error;
-                  console.log('Existing beta tester association rejected: ' + error.message);
-                  await registerWithGroup();
-                }
-              } else {
-                await registerWithGroup();
-              }
-              members = await get(memberRoute);
-            }
+            const group = groups.find(candidate => candidate.attributes.name === groupName);
+            if (!group?.attributes?.isInternalGroup) throw Error('The existing internal test group was not found.');
+            const members = await get('betaGroups/' + group.id + '/betaTesters?limit=200');
             if (members.length !== 1 || members[0].attributes.email?.toLowerCase() !== username.toLowerCase()) {
-              throw Error('Could not verify that the internal group contains only the account holder.');
+              throw Error('Could not verify the existing internal tester.');
             }
-            console.log('Verified the internal group contains only the account holder.');
             if (!group.attributes.hasAccessToAllBuilds) {
               const builds = await get('betaGroups/' + group.id + '/builds?limit=200');
               if (!builds.some(entry => entry.id === build.id)) {
@@ -141,6 +102,8 @@ jobs:
             }
             const builds = await get('betaGroups/' + group.id + '/builds?limit=200');
             if (!builds.some(entry => entry.id === build.id)) throw Error('Build assignment could not be verified.');
+            const detail = await get('builds/' + build.id + '/buildBetaDetail');
+            console.log('TestFlight internal state: ' + detail.attributes.internalBuildState);
             console.log('Verified Alert Me build ' + buildNumber + ' assigned to the account holder. Tester state: ' +
               (members[0].attributes.state ?? 'unknown'));
           } catch (error) {
