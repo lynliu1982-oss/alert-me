@@ -8,19 +8,20 @@
 <style>
   :root{color-scheme:light;--paper:#fff8ee;--ink:#423021;--muted:#795e49;--line:#ead9c4;--accent:#895024;--red:#a24033;--card:#fffdfa;--card-radius:22px;--gutter:clamp(.875rem,4vw,1.5rem);--content-width:42.5rem;font-family:"PingFang SC","Microsoft YaHei",sans-serif}
   *{box-sizing:border-box}
-  body{margin:0;min-height:100vh;background:#fff linear-gradient(180deg,#f8d37b 0%,#fff1ce 42%,#fff 100%) no-repeat;background-size:100% 100vh;background-size:100% 100svh;color:var(--ink)}
+  body{margin:0;min-height:100vh;display:flex;flex-direction:column;background:#fff;color:var(--ink)}
   button,input,select{font:inherit}
   button{cursor:pointer;color:inherit;touch-action:manipulation}
   button:active{opacity:.78}
   button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
   .shell,.dock-inner{inline-size:100%;max-inline-size:var(--content-width);margin-inline:auto;padding-inline:max(var(--gutter),env(safe-area-inset-left,0px)) max(var(--gutter),env(safe-area-inset-right,0px))}
-  .page-header{padding-block-start:env(safe-area-inset-top,0px);border-block-end:1px solid #89502426}
+  .page-header{padding-block-start:env(safe-area-inset-top,0px);border-block-end:1px solid #89502426;background:#ffe3a6}
   .page-header .shell{padding-block:18px;display:flex;align-items:center;justify-content:space-between;gap:12px}
   .header-date{font-size:14px;font-weight:650;color:var(--accent);text-align:end;white-space:nowrap}
   .brand{border:0;padding:0;background:none;display:flex;align-items:center;gap:10px;font-size:21px;font-weight:700;white-space:nowrap}
   .brand,.brand:active{opacity:1;cursor:default;-webkit-tap-highlight-color:transparent;user-select:none}
   .mark{display:grid;place-items:center;width:40px;height:40px;border-radius:13px;background:#f8d58a;color:#684420}
   svg{display:block;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+  .page-content{flex:1;background:#fff linear-gradient(180deg,#f8d37b 0%,#fff1ce 42%,#fff 100%) no-repeat;background-size:100% 100vh;background-size:100% 100svh}
   main{padding-block:18px 145px}
   .toolbar{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:16px}
   .filters{display:flex;flex-wrap:wrap;align-items:center;gap:8px clamp(5px,1.5vw,8px);max-inline-size:100%}
@@ -150,8 +151,8 @@
     <time class="header-date" id="header-date"></time>
   </div>
 </header>
-<div class="shell">
-  <main>
+<div class="page-content">
+  <main class="shell">
     <div class="toolbar">
       <div class="filters" role="group" aria-label="Filter reminders">
         <button class="filter" type="button" data-filter="all" aria-pressed="true">All<span class="tab-badge" hidden></span></button>
