@@ -175,7 +175,10 @@ class ShijiSpeechPlugin: CAPPlugin, CAPBridgedPlugin {
     @MainActor private var characterCount: Int?
     @MainActor private var firstTextMilliseconds: Int?
 
-    private static func speechLocale() -> Locale {
+    private static func speechLocale(_ call: CAPPluginCall) -> Locale {
+        if let requested = call.getString("locale"), ["en-US", "zh-CN"].contains(requested) {
+            return Locale(identifier: requested)
+        }
         if let preferred = Locale.preferredLanguages.first {
             return Locale(identifier: preferred)
         }
@@ -184,7 +187,7 @@ class ShijiSpeechPlugin: CAPPlugin, CAPBridgedPlugin {
 
     @objc func diagnostics(_ call: CAPPluginCall) {
         Task { @MainActor in
-            let requested = Self.speechLocale()
+            let requested = Self.speechLocale(call)
             var matched: String?
             var available = false
             if #available(iOS 26.0, *) {
@@ -233,7 +236,7 @@ class ShijiSpeechPlugin: CAPPlugin, CAPBridgedPlugin {
             }
 
             speechStage = "localeMatch"
-            guard let locale = await SpeechTranscriber.supportedLocale(equivalentTo: Self.speechLocale()) else {
+            guard let locale = await SpeechTranscriber.supportedLocale(equivalentTo: Self.speechLocale(call)) else {
                 speechStage = "unsupportedLocale"
                 call.reject("Apple speech recognition does not support the current system language.")
                 return

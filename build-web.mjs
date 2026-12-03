@@ -1,7 +1,12 @@
-import { readFile, mkdir, writeFile } from "node:fs/promises";
+import { readFile, readdir, mkdir, writeFile } from "node:fs/promises";
 import { build } from "esbuild";
 
 await mkdir("www", { recursive: true });
+const introDir = "assets/alertme-onboarding";
+const introParts = (await readdir(introDir)).filter(name => name.startsWith("part-")).sort();
+if (!introParts.length) throw new Error("AlertMe onboarding is missing");
+const intro = await Promise.all(introParts.map(name => readFile(introDir + "/" + name, "utf8")));
+await writeFile("www/onboarding.html", intro.join(""));
 const html = await readFile("提醒首页-demo.html", "utf8");
 await writeFile("www/index.html", html.replace("</head>", '<script src="./notifications.js"></script>\n</head>'));
 await build({

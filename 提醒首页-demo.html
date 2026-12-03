@@ -142,13 +142,26 @@
   }
   @media(max-width:365px){.toolbar{flex-wrap:wrap}.alarm-control{font-size:10px}}
   @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+  .header-actions,.date-row{display:flex;align-items:center;gap:6px}
+  .header-action{padding:7px 8px;background:#fff9e9;border-color:#d9b866;white-space:nowrap}
+  .date-row{justify-content:space-between;margin-bottom:8px}
+  .date-row .manual-add{min-height:36px}
+  .filters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:100%;gap:clamp(4px,1.3vw,8px)}
+  .filters .filter{min-block-size:44px;padding:0 2px;font-size:clamp(11px,3.15vw,14px)}
+  .schedule-settings{display:grid;gap:4px}
+  .schedule-row{display:flex;align-items:center;gap:5px;min-inline-size:0}
+  .schedule-row :is(.repeat,.timing,select){min-inline-size:0;max-inline-size:100%}
+  .schedule-row .timing{white-space:normal;text-align:start}
+  .schedule-icon{display:grid;place-items:center;width:19px;height:19px;flex:none;font-size:11px;border-radius:7px;background:#faefd2}
+  .schedule-row + .schedule-row .schedule-icon{background:#e6f1e4}
 </style>
 </head>
 <body>
 <header class="page-header">
   <div class="shell">
     <button class="brand" type="button" id="developer-trigger"><span class="mark"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 20a2 2 0 0 0 4 0"/></svg></span>AlterMe</button>
-    <time class="header-date" id="header-date"></time>
+    <div class="header-actions"><button class="filter header-action" id="subscribe" type="button">Subscribe</button><button class="filter header-action" id="choose-language" type="button" aria-haspopup="dialog">Language</button></div>
   </div>
 </header>
 <div class="page-content">
@@ -160,8 +173,8 @@
         <button class="filter" type="button" data-filter="todo" aria-pressed="false">To-dos<span class="tab-badge" hidden></span></button>
         <button class="filter" type="button" data-filter="history" aria-pressed="false">Completed<span class="tab-badge" hidden></span></button>
       </div>
-      <button class="manual-add" id="manual-add" type="button"><span aria-hidden="true">＋</span>Add Manually</button>
     </div>
+    <div class="date-row"><time class="header-date" id="header-date"></time><button class="manual-add" id="manual-add" type="button"><span aria-hidden="true">＋</span>Add Manually</button></div>
     <div class="waterfall" id="cards"></div>
   </main>
 </div>
@@ -248,14 +261,198 @@
     <div class="editor-foot"><button class="save" type="submit" value="confirm">Confirm</button></div>
   </form>
 </dialog>
+<dialog id="language-dialog" aria-labelledby="language-title">
+  <form method="dialog">
+    <div class="editor-head"><h2 id="language-title">Choose language</h2><button type="submit" class="close" aria-label="Close">×</button></div>
+    <div class="timing-options">
+      <button type="button" class="timing-option" data-app-language="en-US">English</button>
+      <button type="button" class="timing-option" data-app-language="zh-CN">简体中文</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="subscription-dialog" aria-labelledby="subscription-title">
+  <form method="dialog">
+    <div class="editor-head"><h2 id="subscription-title">AlertMe</h2><button type="submit" class="close" aria-label="Close">×</button></div>
+    <p>Set reminders with your voice.</p>
+    <p>Subscriptions are not available in this build.</p>
+    <div class="editor-foot"><button class="save" type="submit">Continue</button></div>
+  </form>
+</dialog>
 <script>
+  const languageKey = "alterme-language-v1";
+  const onboardingKey = "alterme-onboarding-v1";
+  const locale = localStorage.getItem(languageKey) === "zh-CN" ? "zh-CN" : "en-US";
+  const translations = {
+  "Filter reminders": "筛选提醒",
+  "All": "全部",
+  "Upcoming": "待提醒",
+  "To-dos": "待办",
+  "Completed": "已完成",
+  "Add Manually": "手动添加",
+  "Subscribe": "订阅",
+  "Language": "语言",
+  "Choose language": "选择语言",
+  "Close": "关闭",
+  "Save": "保存",
+  "Add Event": "添加事件",
+  "Voice Input": "语音输入",
+  "What should we remind you about?": "想提醒什么？",
+  "Say or type a reminder...": "说一句，或输入提醒内容…",
+  "Enter a reminder...": "输入提醒内容…",
+  "Enter a to-do...": "输入待办内容…",
+  "Enable Calendar Sync": "开启日历同步",
+  "Allow Exact Notifications": "允许准点通知",
+  "Edit Reminder": "编辑提醒",
+  "Edit To-do": "编辑待办",
+  "New To-do": "新建待办",
+  "New Reminder": "新建提醒",
+  "Reminder Title": "提醒标题",
+  "Title": "标题",
+  "Event Date": "事件日期",
+  "Event Time": "事件时间",
+  "Reminder Date": "提醒日期",
+  "Reminder Time": "提醒时间",
+  "Repeat": "重复",
+  "Every": "每隔",
+  "Repeat Interval": "重复间隔",
+  "Repeat Unit": "重复单位",
+  "Hours": "小时",
+  "Days": "天",
+  "Weeks": "周",
+  "Months": "月",
+  "Years": "年",
+  "Alarm": "闹钟",
+  "No Alarm": "无闹钟",
+  "Alarm On": "有闹钟",
+  "Alarm Options": "响铃方式",
+  "Event Type": "事件类型",
+  "Add Reminder": "添加提醒",
+  "Add To-do": "添加待办",
+  "Pause Reminder": "暂停提醒",
+  "Resume Reminder": "恢复提醒",
+  "Export to Calendar": "导出到日历",
+  "Add to Calendar": "添加到日历",
+  "Developer · Speech Diagnostics": "开发者 · 语音诊断",
+  "Refresh": "刷新",
+  "Alarm Access Needed": "需要闹钟权限",
+  "Allow alarm access for this app in Settings.": "请在系统设置中允许此 App 使用闹钟。",
+  "Open Settings": "打开设置",
+  "Cancel": "取消",
+  "Confirm": "确定",
+  "Does Not Repeat": "不重复",
+  "Daily": "每天",
+  "Weekly": "每周",
+  "Monthly": "每月",
+  "Yearly": "每年",
+  "Custom Repeat": "自定义周期",
+  "Custom Time": "自定义时间",
+  "At Event Time": "准时提醒",
+  "15 Minutes Before": "提前 15 分钟",
+  "1 Hour Before": "提前 1 小时",
+  "4 Hours Before": "提前 4 小时",
+  "1 Day Before": "提前一天",
+  "No events here yet": "这里还没有事件",
+  "To-do": "待办",
+  "Paused": "已暂停",
+  "Add Alarm": "添加至闹钟",
+  "Remove Alarm": "取消闹钟",
+  "Set Alarm": "设为闹钟",
+  "Convert to Reminder": "设为提醒",
+  "Reopen": "恢复",
+  "Complete": "办结",
+  "Delete": "删除",
+  "To-do deleted": "已删除待办",
+  "Reminder deleted": "已删除提醒",
+  "Reminder time updated": "已更新提醒时间",
+  "Converted to reminder": "已设为提醒",
+  "To-do saved": "已保存待办",
+  "Reminder saved": "已保存提醒",
+  "Tap the microphone or type a reminder.": "点麦克风说一句，或输入提醒内容。",
+  "To-do added": "已创建待办",
+  "Reminder added": "已创建提醒",
+  "Repeating reminder added · First alert: ": "已创建重复提醒 · 首次提醒：",
+  "Listening...": "正在听…",
+  "Listening. Tap the microphone again when done.": "正在听，说完再点一次麦克风。",
+  "Opening the microphone...": "正在打开麦克风…",
+  "Transcription complete. Tap the arrow to add it.": "转译完成，点箭头添加。",
+  "Transcribing. Keep speaking.": "正在转译，可以继续说。",
+  "Finishing transcription...": "正在转译最后几个字…",
+  "Downloading speech resources for first use...": "首次使用，正在下载语音资源…",
+  "No speech detected. Try again or type instead.": "没有识别到语音，可以重试或输入文字。",
+  "Speech recognition is unavailable. You can type instead.": "语音识别暂不可用，可以输入文字。",
+  "This browser does not support speech recognition. You can type instead.": "当前浏览器不支持语音识别，可以输入文字。",
+  "Could not recognize speech. You can type instead.": "暂时无法识别语音，可以输入文字。",
+  "Microphone unavailable. You can type instead.": "麦克风暂不可用，可以输入文字。",
+  "Open Calendar Settings": "打开日历设置",
+  "Allow full calendar access to sync reminders automatically.": "允许完全访问日历后，提醒会自动同步。",
+  "Calendar access is restricted on this device.": "此设备限制了日历访问。",
+  "Synced to Calendar.": "已同步到日历。",
+  "No writable default calendar. Check your calendar accounts in Settings.": "没有可写入的默认日历，请检查系统日历账户。",
+  "Could not sync to Calendar.": "暂时无法同步到日历。",
+  "Allow full calendar access for AlertMe in Settings.": "请在系统设置中允许 AlertMe 完全访问日历。",
+  "Could not open Calendar.": "无法打开系统日历。",
+  "Notifications scheduled.": "已安排系统通知。",
+  "Alarm scheduled.": "已安排闹钟。",
+  "No upcoming reminders to schedule.": "没有待安排的未来提醒。",
+  "Allow alarm access in Settings.": "请在系统设置中允许闹钟权限。",
+  "Allow notifications for AlterMe in Settings.": "请在系统设置中允许 AlterMe 通知。",
+  "System alarms require iOS 26 or later.": "系统闹钟需要 iOS 26 或更新版本。",
+  "Some alarms could not be scheduled.": "部分闹钟未能安排。",
+  "Could not schedule notifications. Check permissions and reopen the app.": "通知安排失败，请检查权限后重新打开 App。",
+  "Set reminders with your voice.": "说一句，就能添加提醒。",
+  "Subscriptions are not available in this build.": "当前版本暂未开放订阅。",
+  "Continue": "继续",
+  "Open this page in a browser with JavaScript enabled.": "请在支持 JavaScript 的浏览器中打开此页。",
+  "AlterMe · My Reminders": "AlterMe · 我的提醒",
+  "Submit the project proposal": "提交项目方案",
+  "Pick up the dry cleaning after work and bring the ticket": "下班后取干洗衣物，记得带上小票",
+  "Call to confirm weekend dinner": "打电话确认周末聚餐",
+  "Pay rent": "交房租",
+  "Bring the access card": "带门禁卡",
+  "Pick up Mom's birthday cake and check the candles and card": "取订好的生日蛋糕，核对蜡烛和贺卡"
+};
+  const tr = value => locale === "zh-CN" && Object.hasOwn(translations, value) ? translations[value] : value;
+  document.documentElement.lang = locale;
+  const staticNodes = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
+    acceptNode: node => node.parentElement.closest("script,style") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT
+  });
+  for (let node = staticNodes.nextNode(); node; node = staticNodes.nextNode()) {
+    const value = node.nodeValue.trim();
+    if (Object.hasOwn(translations, value)) node.nodeValue = node.nodeValue.replace(value, tr(value));
+  }
+  for (const node of document.querySelectorAll("[aria-label],[placeholder],[title]")) {
+    for (const attr of ["aria-label","placeholder","title"]) {
+      if (node.hasAttribute(attr)) node.setAttribute(attr, tr(node.getAttribute(attr)));
+    }
+  }
+  document.title = tr(document.title);
+  const subscriptions = document.querySelector("#subscription-dialog");
+  const languageDialog = document.querySelector("#language-dialog");
+  if (window.Capacitor?.getPlatform() === "ios" && !localStorage.getItem(onboardingKey) && location.hash !== "#subscribe") {
+    location.replace("./onboarding.html");
+  }
+  if (location.hash === "#subscribe") {
+    history.replaceState(null, "", location.pathname + location.search);
+    subscriptions.showModal();
+  }
+  document.querySelector("#subscribe").addEventListener("click", () => subscriptions.showModal());
+  document.querySelector("#choose-language").addEventListener("click", () => {
+    if (document.querySelector("#mic").getAttribute("aria-pressed") !== "true") languageDialog.showModal();
+  });
+  for (const button of languageDialog.querySelectorAll("[data-app-language]")) {
+    button.setAttribute("aria-pressed", button.dataset.appLanguage === locale);
+    button.addEventListener("click", () => {
+      localStorage.setItem(languageKey, button.dataset.appLanguage);
+      location.reload();
+    });
+  }
   const timeZone = "Asia/Shanghai";
   const dateFormat = new Intl.DateTimeFormat("en-CA", { timeZone, year:"numeric", month:"2-digit", day:"2-digit" });
   const clockFormat = new Intl.DateTimeFormat("en-GB", { timeZone, hour:"2-digit", minute:"2-digit", hourCycle:"h23" });
   const today = dateFormat.format(new Date());
   const headerDate = document.querySelector("#header-date");
-  const headerDateFormat = new Intl.DateTimeFormat("en-US", { timeZone, month:"short", day:"numeric", weekday:"short" });
-  const recurrence = { none:"Does Not Repeat", day:"Daily", week:"Weekly", month:"Monthly", year:"Yearly" };
+  const headerDateFormat = new Intl.DateTimeFormat(locale, { timeZone, month:"short", day:"numeric", weekday:"short" });
+  const recurrence = { none:tr("Does Not Repeat"), day:tr("Daily"), week:tr("Weekly"), month:tr("Monthly"), year:tr("Yearly") };
   const storageKey = "shiji-home-demo-v1";
   const cards = document.querySelector("#cards");
   const filterButtons = [...document.querySelectorAll("[data-filter]")];
@@ -293,7 +490,7 @@
       if (state === "authorized") return true;
       alarmSettings.hidden = state !== "denied";
       alarmPermissionMessage.textContent = state === "unsupported"
-        ? "System alarms require iOS 26 or later."
+        ? tr("System alarms require iOS 26 or later.")
         : "Allow Alarms for AlertMe in Settings.";
     } catch {
       alarmSettings.hidden = false;
@@ -342,12 +539,12 @@
       if (saved) return JSON.parse(saved);
     } catch {}
     return [
-      sample("1", "Submit the project proposal", 0, "18:00", "17:30", "none", true),
-      sample("2", "Pick up the dry cleaning after work and bring the ticket", 0, "19:30", "19:00", "none", false, "Dry cleaner by the south gate"),
-      sample("3", "Call to confirm weekend dinner", 1, "20:00", "19:45", "week"),
-      { ...sample("4", "Pay rent", 2, "12:00", "12:00", "month", true), alertDate:shiftDate(today, 1) },
-      { ...sample("5", "Bring the access card", 1, "08:20", "08:10", "day"), done:true },
-      sample("6", "Pick up Mom's birthday cake and check the candles and card", 12, "10:00", "09:00", "year", false, "Neighborhood bakery · Front desk", true)
+      sample("1", tr("Submit the project proposal"), 0, "18:00", "17:30", "none", true),
+      sample("2", tr("Pick up the dry cleaning after work and bring the ticket"), 0, "19:30", "19:00", "none", false, "Dry cleaner by the south gate"),
+      sample("3", tr("Call to confirm weekend dinner"), 1, "20:00", "19:45", "week"),
+      { ...sample("4", tr("Pay rent"), 2, "12:00", "12:00", "month", true), alertDate:shiftDate(today, 1) },
+      { ...sample("5", tr("Bring the access card"), 1, "08:20", "08:10", "day"), done:true },
+      sample("6", tr("Pick up Mom's birthday cake and check the candles and card"), 12, "10:00", "09:00", "year", false, "Neighborhood bakery · Front desk", true)
     ];
   }
 
@@ -381,22 +578,22 @@
       const needsAccess = state === "permission" || state === "settings";
       calendarAccess.hidden = !events.length || !needsAccess;
       calendarAccess.dataset.action = state === "settings" ? "settings" : "request";
-      calendarAccess.textContent = state === "settings" ? "Open Calendar Settings" : "Enable Calendar Sync";
+      calendarAccess.textContent = state === "settings" ? tr("Open Calendar Settings") : tr("Enable Calendar Sync");
       if (!events.length) {
         calendarStatus.textContent = "";
       } else if (needsAccess) {
-        calendarStatus.textContent = "Allow full calendar access to sync reminders automatically.";
+        calendarStatus.textContent = tr("Allow full calendar access to sync reminders automatically.");
       } else if (state === "restricted") {
-        calendarStatus.textContent = "Calendar access is restricted on this device.";
+        calendarStatus.textContent = tr("Calendar access is restricted on this device.");
       } else {
-        calendarStatus.textContent = askPermission ? "Synced to Calendar." : "";
+        calendarStatus.textContent = askPermission ? tr("Synced to Calendar.") : "";
       }
     } catch (error) {
       if (version !== calendarVersion) return;
       calendarAccess.hidden = true;
       calendarStatus.textContent = error.code === "NO_WRITABLE_CALENDAR"
-        ? "No writable default calendar. Check your calendar accounts in Settings."
-        : "Could not sync to Calendar.";
+        ? tr("No writable default calendar. Check your calendar accounts in Settings.")
+        : tr("Could not sync to Calendar.");
       console.error(error);
     }
   }
@@ -408,9 +605,9 @@
     }
     try {
       const { opened } = await window.shijiCalendar.openSettings();
-      if (!opened) calendarStatus.textContent = "Allow full calendar access for AlertMe in Settings.";
+      if (!opened) calendarStatus.textContent = tr("Allow full calendar access for AlertMe in Settings.");
     } catch {
-      calendarStatus.textContent = "Allow full calendar access for AlertMe in Settings.";
+      calendarStatus.textContent = tr("Allow full calendar access for AlertMe in Settings.");
     }
   });
 
@@ -420,7 +617,7 @@
     const event = calendarEvent(item);
     if (window.shijiCalendarEditor) {
       try { await window.shijiCalendarEditor.open(event); }
-      catch { calendarStatus.textContent = "Could not open Calendar."; }
+      catch { calendarStatus.textContent = tr("Could not open Calendar."); }
       return;
     }
     const stamp = time => new Date(time).toISOString().replace(/[-:]|\.\d{3}/g, "");
@@ -456,23 +653,23 @@
       exactSettings.hidden = result.notification !== "inexact" && result.alarm !== "exact";
       const alarmMessage = ({
         unsupported: "Alarms are unavailable on this OS version.",
-        permission: "Allow alarm access in Settings.",
+        permission: tr("Allow alarm access in Settings."),
         exact: "Allow exact notifications to use alarms.",
-        partial: "Some alarms could not be scheduled."
+        partial: tr("Some alarms could not be scheduled.")
       })[result.alarm];
       const notificationMessage = ({
-        scheduled: askPermission || alarmMessage ? "Notifications scheduled." : "",
-        permission: "Allow notifications for AlterMe in Settings.",
+        scheduled: askPermission || alarmMessage ? tr("Notifications scheduled.") : "",
+        permission: tr("Allow notifications for AlterMe in Settings."),
         inexact: "Notifications scheduled. Delivery may be delayed.",
-        empty: askPermission && !result.usedAlarm && !alarmMessage ? "No upcoming reminders to schedule." : ""
+        empty: askPermission && !result.usedAlarm && !alarmMessage ? tr("No upcoming reminders to schedule.") : ""
       })[result.notification];
       notificationStatus.textContent = [
-        askPermission && result.usedAlarm ? "Alarm scheduled." : "",
+        askPermission && result.usedAlarm ? tr("Alarm scheduled.") : "",
         alarmMessage,
         notificationMessage
       ].filter(Boolean).join(" ");
     } catch (error) {
-      if (version === syncVersion) notificationStatus.textContent = "Could not schedule notifications. Check permissions and reopen the app.";
+      if (version === syncVersion) notificationStatus.textContent = tr("Could not schedule notifications. Check permissions and reopen the app.");
       console.error(error);
     }
   }
@@ -498,20 +695,23 @@
     return node;
   }
 
-  const repeatUnits = { hour:"Hours", day:"Days", week:"Weeks", month:"Months", year:"Years" };
+  const repeatUnits = { hour:tr("Hours"), day:tr("Days"), week:tr("Weeks"), month:tr("Months"), year:tr("Years") };
   const usesCustomRepeat = (unit, interval) => unit === "hour" || (interval > 1 && Boolean(repeatUnits[unit]));
 
   function setOptions(select, value, interval = 1) {
     for (const [key, label] of Object.entries(recurrence)) select.add(new Option(label, key));
     if (usesCustomRepeat(value, interval)) {
-      const saved = new Option("Every " + interval + " " + repeatUnits[value].toLowerCase().replace(/s$/, "") + (interval === 1 ? "" : "s"), "saved-custom");
+      const repeatLabel = locale === "zh-CN"
+        ? "每 " + interval + " " + repeatUnits[value]
+        : "Every " + interval + " " + repeatUnits[value].toLowerCase().replace(/s$/, "") + (interval === 1 ? "" : "s");
+      const saved = new Option(repeatLabel, "saved-custom");
       if (value === "day" && interval === 30) {
         saved.hidden = true;
         saved.disabled = true;
       }
       select.add(saved);
     }
-    select.add(new Option("Custom Repeat", "custom"));
+    select.add(new Option(tr("Custom Repeat"), "custom"));
     select.value = usesCustomRepeat(value, interval) ? "saved-custom" : value;
   }
 
@@ -535,7 +735,7 @@
 
   function timingLabel(item) {
     const minutes = timingOffset(item);
-    if (minutes === 0) return "At Event Time";
+    if (minutes === 0) return tr("At Event Time");
     if (minutes > 0 && minutes % 1440 === 0) return minutes / 1440 + (minutes === 1440 ? " day before" : " days before");
     if (minutes > 0 && minutes % 60 === 0) return minutes / 60 + (minutes === 60 ? " hour before" : " hours before");
     if (minutes > 0 && minutes < 60) return minutes + (minutes === 1 ? " minute before" : " minutes before");
@@ -701,7 +901,7 @@
       badge.textContent = String(count);
       badge.hidden = !count;
     }
-    if (!items.length) cards.append(element("p", "empty", "No events here yet"));
+    if (!items.length) cards.append(element("p", "empty", tr("No events here yet")));
     for (const item of items) {
       const row = element("article", "reminder-row");
       row.dataset.reminderId = item.id;
@@ -709,7 +909,7 @@
       card.dataset.paused = item.paused;
       card.dataset.done = Boolean(item.done);
       const date = item.todo ? element("div", "event-date todo-label") : element("time", "event-date");
-      if (item.todo) date.append(element("strong", "", "To-do"));
+      if (item.todo) date.append(element("strong", "", tr("To-do")));
       else {
         date.dateTime = item.date + "T" + item.time;
         date.setAttribute("aria-label", "Event Time " + item.date + " " + item.time);
@@ -748,7 +948,7 @@
           syncCalendar();
         });
         repeat.append(select);
-        const timing = element("button", "timing", item.paused && !item.done ? "Paused" : timingLabel(item));
+        const timing = element("button", "timing", item.paused && !item.done ? tr("Paused") : timingLabel(item));
         timing.type = "button";
         timing.title = "Reminder Time " + item.alertDate + " " + item.alertTime;
         timing.setAttribute("aria-label", item.title + " · " + timing.textContent + " · " + timing.title);
@@ -757,10 +957,10 @@
         toggle.type = "button";
         const icon = element("span", "alarm-icon");
         icon.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M5 3 2 6m17-3 3 3M6 19l-2 2m14-2 2 2"/></svg>';
-        toggle.append(icon, element("span", "", "Add Alarm"));
+        toggle.append(icon, element("span", "", tr("Add Alarm")));
         toggle.setAttribute("role", "switch");
         toggle.setAttribute("aria-label", item.title + " · Alarm");
-        toggle.title = item.urgent ? "Remove Alarm" : "Set Alarm";
+        toggle.title = item.urgent ? tr("Remove Alarm") : tr("Set Alarm");
         toggle.setAttribute("aria-checked", item.urgent);
         toggle.addEventListener("click", async () => {
           if (!await allowAlarmAction() || !reminders.includes(item) || item.done) return;
@@ -772,13 +972,19 @@
           syncCalendar();
         });
         const scheduleSettings = element("div", "schedule-settings");
-        scheduleSettings.append(repeat, timing);
+        for (const [control, symbol] of [[repeat, "🔁"], [timing, "⏰"]]) {
+          const line = element("div", "schedule-row");
+          const icon = element("span", "schedule-icon", symbol);
+          icon.setAttribute("aria-hidden", "true");
+          line.append(icon, control);
+          scheduleSettings.append(line);
+        }
         const alarmControl = element("div", "alarm-control");
         alarmControl.append(toggle);
         settings.append(scheduleSettings);
         body.append(settings, alarmControl);
       } else if (!item.done) {
-        const convert = element("button", "todo-convert", "Convert to Reminder");
+        const convert = element("button", "todo-convert", tr("Convert to Reminder"));
         convert.type = "button";
         convert.addEventListener("click", () => openEditor(item, true));
         body.append(convert);
@@ -793,7 +999,7 @@
       const mark = element("span", "done-mark");
       mark.setAttribute("aria-hidden", "true");
       done.type = "button";
-      const doneLabel = (item.done ? "Reopen" : "Complete") + " · " + item.title;
+      const doneLabel = (item.done ? tr("Reopen") : tr("Complete")) + " · " + item.title;
       done.setAttribute("aria-label", doneLabel);
       done.title = doneLabel;
       done.setAttribute("aria-pressed", Boolean(item.done));
@@ -812,13 +1018,13 @@
         continue;
       }
       const swipeArea = element("div", "swipe-area");
-      const remove = element("button", "swipe-delete", "Delete");
+      const remove = element("button", "swipe-delete", tr("Delete"));
       remove.type = "button";
       remove.tabIndex = -1;
       remove.setAttribute("aria-label", "Delete · " + item.title);
       remove.addEventListener("click", () => {
         reminders = reminders.filter(reminder => reminder.id !== item.id);
-        feedback.textContent = item.todo ? "To-do deleted" : "Reminder deleted";
+        feedback.textContent = item.todo ? tr("To-do deleted") : tr("Reminder deleted");
         persist();
         syncNotifications();
         syncCalendar();
@@ -836,7 +1042,7 @@
   function changeFilter(next) {
     filter = next;
     document.querySelector("#composer").dataset.mode = next === "todo" ? "todo" : "reminder";
-    phrase.placeholder = next === "todo" ? "Enter a to-do..." : "Enter a reminder...";
+    phrase.placeholder = next === "todo" ? tr("Enter a to-do...") : tr("Enter a reminder...");
     for (const button of filterButtons) button.setAttribute("aria-pressed", button.dataset.filter === filter);
     render();
   }
@@ -863,7 +1069,7 @@
       item.alertTime = clockFormat.format(alert);
       item.example = false;
       timingDialog.close();
-      feedback.textContent = "Reminder time updated";
+      feedback.textContent = tr("Reminder time updated");
       saveAndShow(item.id);
     });
   }
@@ -885,15 +1091,15 @@
     for (const button of kindButtons) {
       button.setAttribute("aria-pressed", (button.dataset.kind === "todo") === todo);
     }
-    editorTitleLabel.textContent = todo ? "Title" : "Reminder Title";
+    editorTitleLabel.textContent = todo ? tr("Title") : tr("Reminder Title");
     for (const group of scheduledFields) {
       group.hidden = todo;
       const field = group.querySelector("input, select");
       if (field) field.disabled = todo;
     }
     updateRepeatFields();
-    editorHeading.textContent = creating ? (todo ? "New To-do" : "New Reminder")
-      : convertingTodo ? "Convert to Reminder" : todo ? "Edit To-do" : "Edit Reminder";
+    editorHeading.textContent = creating ? (todo ? tr("New To-do") : tr("New Reminder"))
+      : convertingTodo ? tr("Convert to Reminder") : todo ? tr("Edit To-do") : tr("Edit Reminder");
   }
 
   for (const button of kindButtons) {
@@ -927,8 +1133,8 @@
     updateEditorKind(Boolean(editingTodo), create);
     pauseButton.hidden = create || Boolean(item.todo);
     calendarExport.hidden = create || Boolean(item.todo) || Boolean(window.shijiCalendar);
-    calendarExport.textContent = window.shijiCalendarEditor ? "Add to Calendar" : "Export to Calendar";
-    pauseButton.textContent = item.paused ? "Resume Reminder" : "Pause Reminder";
+    calendarExport.textContent = window.shijiCalendarEditor ? tr("Add to Calendar") : tr("Export to Calendar");
+    pauseButton.textContent = item.paused ? tr("Resume Reminder") : tr("Pause Reminder");
     dialog.showModal();
   }
   fields.date.addEventListener("input", () => {
@@ -941,7 +1147,7 @@
   fields.alertTime.addEventListener("input", () => { customAlertTime = true; });
 
   function updateAlarmChoice() {
-    alarmChoice.textContent = editedAlarm ? "Alarm On" : "No Alarm";
+    alarmChoice.textContent = editedAlarm ? tr("Alarm On") : tr("No Alarm");
   }
   alarmChoice.addEventListener("click", () => {
     alarmOptions.value = editedAlarm ? "on" : "off";
@@ -997,7 +1203,7 @@
     if (!dialog.open || editingId !== existing.id) return;
     Object.assign(existing, item, { todo, urgent, example:false });
     if (existing === manualItem) { reminders.push(existing); manualItem = null; }
-    feedback.textContent = convertingTodo ? "Converted to reminder" : existing.todo ? "To-do saved" : "Reminder saved";
+    feedback.textContent = convertingTodo ? tr("Converted to reminder") : existing.todo ? tr("To-do saved") : tr("Reminder saved");
     dialog.close();
     saveAndShow(existing.id);
   });
@@ -1282,7 +1488,7 @@
     if (nativeRecording) await toggleNativeSpeech();
     const text = phrase.value.trim();
     if (!text) {
-      feedback.textContent = "Tap the microphone or type a reminder.";
+      feedback.textContent = tr("Tap the microphone or type a reminder.");
       phrase.focus();
       return;
     }
@@ -1291,9 +1497,9 @@
     reminders.push(item);
     phrase.value = "";
     phrase.blur();
-    feedback.textContent = item.todo ? "To-do added" : item.repeat === "none"
-      ? "Reminder added"
-      : "Repeating reminder added · First alert: " + item.alertDate + " " + item.alertTime;
+    feedback.textContent = item.todo ? tr("To-do added") : item.repeat === "none"
+      ? tr("Reminder added")
+      : tr("Repeating reminder added · First alert: ") + item.alertDate + " " + item.alertTime;
     saveAndShow(item.id);
   });
 
@@ -1312,13 +1518,13 @@
       speechDiagnostics.textContent = [
         "Recognition engine: " + (Recognition ? "Browser speech recognition" : "Unavailable"),
         "Browser language: " + (navigator.language || "—"),
-        "Recognition locale: " + (Recognition ? "en-US" : "—"),
+        "Recognition locale: " + (Recognition ? locale : "—"),
         "Open the iPhone app to check Apple's speech recognition locale."
       ].join("\n");
       return;
     }
     try {
-      const info = await speech.diagnostics();
+      const info = await speech.diagnostics({ locale });
       if (version !== diagnosticsVersion) return;
       const stages = {
         idle:"Idle", unavailable:"Native recognition unavailable", microphonePermission:"Checking microphone permission",
@@ -1368,30 +1574,30 @@
         clearTimeout(nativeTimer);
         nativeRecording = false;
         mic.setAttribute("aria-pressed", "false");
-        feedback.textContent = "Finishing transcription...";
+        feedback.textContent = tr("Finishing transcription...");
         const { text } = await speech.stop();
         if (text) phrase.value = text.slice(0, 140);
-        feedback.textContent = text ? "Transcription complete. Tap the arrow to add it." : "No speech detected. Try again or type instead.";
+        feedback.textContent = text ? tr("Transcription complete. Tap the arrow to add it.") : tr("No speech detected. Try again or type instead.");
       } else {
-        feedback.textContent = "Opening the microphone...";
+        feedback.textContent = tr("Opening the microphone...");
         nativeSpeechListener = await speech.addListener("speechProgress", progress => {
           if (progress.stage === "downloading") {
-            feedback.textContent = "Downloading speech resources for first use...";
+            feedback.textContent = tr("Downloading speech resources for first use...");
           } else if (progress.text) {
             phrase.value = progress.text.slice(0, 140);
             phrase.scrollLeft = phrase.scrollWidth;
-            if (nativeRecording) feedback.textContent = "Transcribing. Keep speaking.";
+            if (nativeRecording) feedback.textContent = tr("Transcribing. Keep speaking.");
           }
         });
-        await speech.start();
+        await speech.start({ locale });
         nativeRecording = true;
         mic.setAttribute("aria-pressed", "true");
-        feedback.textContent = "Listening. Tap the microphone again when done.";
+        feedback.textContent = tr("Listening. Tap the microphone again when done.");
         nativeTimer = setTimeout(toggleNativeSpeech, 30000);
       }
     } catch (error) {
       mic.setAttribute("aria-pressed", "false");
-      feedback.textContent = error.message || "Speech recognition is unavailable. You can type instead.";
+      feedback.textContent = error.message || tr("Speech recognition is unavailable. You can type instead.");
     } finally {
       if (!nativeRecording && nativeSpeechListener) {
         const listener = nativeSpeechListener;
@@ -1408,7 +1614,7 @@
       return;
     }
     if (!Recognition) {
-      feedback.textContent = "This browser does not support speech recognition. You can type instead.";
+      feedback.textContent = tr("This browser does not support speech recognition. You can type instead.");
       phrase.focus();
       return;
     }
@@ -1417,25 +1623,25 @@
       return;
     }
     recognition = new Recognition();
-    recognition.lang = "en-US";
+    recognition.lang = locale;
     recognition.onstart = () => {
       mic.setAttribute("aria-pressed", "true");
-      feedback.textContent = "Listening...";
+      feedback.textContent = tr("Listening...");
     };
     recognition.onresult = event => {
       phrase.value = event.results[0][0].transcript.slice(0, 140);
-      feedback.textContent = "Transcription complete. Tap the arrow to add it.";
+      feedback.textContent = tr("Transcription complete. Tap the arrow to add it.");
     };
-    recognition.onerror = () => { feedback.textContent = "Could not recognize speech. You can type instead."; };
+    recognition.onerror = () => { feedback.textContent = tr("Could not recognize speech. You can type instead."); };
     recognition.onend = () => {
       recognition = undefined;
       mic.setAttribute("aria-pressed", "false");
-      if (feedback.textContent === "Listening...") feedback.textContent = "No speech detected. Try again or type instead.";
+      if (feedback.textContent === tr("Listening...")) feedback.textContent = tr("No speech detected. Try again or type instead.");
     };
     try { recognition.start(); }
     catch {
       recognition = undefined;
-      feedback.textContent = "Microphone unavailable. You can type instead.";
+      feedback.textContent = tr("Microphone unavailable. You can type instead.");
       phrase.focus();
     }
   });
