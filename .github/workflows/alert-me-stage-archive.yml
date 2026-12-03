@@ -17,14 +17,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/15673022926/zip" > "$RUNNER_TEMP/archive.zip"
-          echo "483c911e0f82b292ac9c37ad5e63facce582f9b553f991454b761e12c61ba104  $RUNNER_TEMP/archive.zip" | sha256sum -c -
-          mkdir -p alert-me-transfer/compiled/47008570024
-          unzip -p "$RUNNER_TEMP/archive.zip" AlertMe-app.zip | base64 -w0 | split -b 600000 -a 3 - alert-me-transfer/compiled/47008570024/part-
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/15705006320/zip" > "$RUNNER_TEMP/archive.zip"
+          echo "8dcccd4845b84b2be4b7c111fe5748a3916a663cd120797d515350727c8ea194  $RUNNER_TEMP/archive.zip" | sha256sum -c -
+          mkdir -p alert-me-transfer/compiled/47077940416
+          unzip -p "$RUNNER_TEMP/archive.zip" AlertMe-app.zip | base64 -w0 | split -b 600000 -a 3 - alert-me-transfer/compiled/47077940416/part-
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add alert-me-transfer/compiled/47008570024
-          git commit -m 'Stage verified onboarding archive'
+          git add alert-me-transfer/compiled/47077940416
+          git commit -m 'Stage verified Alert Me archive with the designer paywall'
           git push
       - name: Report archive transfer
         if: always()
