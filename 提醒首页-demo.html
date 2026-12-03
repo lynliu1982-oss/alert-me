@@ -78,7 +78,7 @@
   .repeat select,.fields select[name="repeat"]{-webkit-appearance:none;appearance:none}
   .alarm-toggle{display:grid;justify-items:center;gap:2px;border:0;background:none;color:var(--muted);padding:0}
   .alarm-icon{display:grid;place-items:center;width:48px;height:44px;border:1px solid transparent;border-radius:9px}
-  .alarm-control{grid-column:2;grid-row:1 / span 2;align-self:start;display:grid;justify-items:center;gap:2px;color:var(--muted);font-size:11px;white-space:nowrap}
+  .alarm-control{grid-column:2;grid-row:1 / span 2;align-self:center;display:grid;justify-items:center;gap:2px;color:var(--muted);font-size:11px;white-space:nowrap}
   .alarm-toggle svg{width:27px;height:27px}
   .alarm-toggle[aria-checked="true"] .alarm-icon{border-color:#eed2c8;background:#ffe9df;color:var(--red)}
   .card[data-paused="true"] .alarm-toggle{opacity:.62}
@@ -150,6 +150,15 @@
 
   .header-actions,.date-row{display:flex;align-items:center;gap:6px}
   .header-action{padding:7px 8px;background:#fff9e9;border-color:#d9b866;white-space:nowrap}
+  #open-settings{display:grid;place-items:center;min-width:44px;min-height:44px;padding:0;color:var(--accent)}
+  .settings-group{margin:14px 0 0;padding:0;border:0;min-inline-size:0}
+  .settings-group legend{padding:0;font-weight:650;color:var(--ink)}
+  .settings-language{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:8px}
+  .settings-switch-row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px;border-bottom:1px solid var(--line)}
+  .settings-switch-row input{appearance:none;-webkit-appearance:none;position:relative;flex:none;width:44px;height:26px;margin:0;border:1px solid #ad9b84;border-radius:20px;background:#e9dbc8;cursor:pointer}
+  .settings-switch-row input::after{content:"";position:absolute;inset-block-start:2px;inset-inline-start:2px;width:20px;height:20px;border-radius:50%;background:white}
+  .settings-switch-row input:checked{background:var(--accent);border-color:var(--accent)}
+  .settings-switch-row input:checked::after{inset-inline-start:20px}
   .date-row{justify-content:space-between;margin-bottom:8px}
   .date-row .manual-add{min-height:36px}
   .filters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:100%;gap:clamp(4px,1.3vw,8px)}
@@ -167,7 +176,7 @@
 <header class="page-header">
   <div class="shell">
     <button class="brand" type="button" id="developer-trigger"><span class="mark"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 20a2 2 0 0 0 4 0"/></svg></span>AlterMe</button>
-    <div class="header-actions"><button class="filter header-action" id="subscribe" type="button">Subscribe</button><button class="filter header-action" id="choose-language" type="button" aria-haspopup="dialog">Language</button></div>
+    <div class="header-actions"><button class="filter header-action" id="subscribe" type="button">Subscribe</button><button class="filter header-action" id="open-settings" type="button" aria-label="Settings" title="Settings" aria-haspopup="dialog"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 3h4l.5 2.4 1.6.9 2.3-.8 2 3.5-1.8 1.6v1.8l1.8 1.6-2 3.5-2.3-.8-1.6.9L14 20h-4l-.5-2.4-1.6-.9-2.3.8-2-3.5 1.8-1.6v-1.8L3.6 9l2-3.5 2.3.8 1.6-.9L10 3Z"/><circle cx="12" cy="11.5" r="3"/></svg></button></div>
   </div>
 </header>
 <div class="page-content">
@@ -268,13 +277,21 @@
     <div class="editor-foot"><button class="save" type="submit" value="confirm">Confirm</button></div>
   </form>
 </dialog>
-<dialog id="language-dialog" aria-labelledby="language-title">
+<dialog id="settings-dialog" aria-labelledby="settings-title">
   <form method="dialog">
-    <div class="editor-head"><h2 id="language-title">Choose language</h2><button type="submit" class="close" aria-label="Close">×</button></div>
-    <div class="timing-options">
-      <button type="button" class="timing-option" data-app-language="en-US">English</button>
-      <button type="button" class="timing-option" data-app-language="zh-CN">简体中文</button>
-    </div>
+    <div class="editor-head"><h2 id="settings-title">Settings</h2><button type="submit" class="close" aria-label="Close" autofocus>×</button></div>
+    <fieldset class="settings-group">
+      <legend>Language</legend>
+      <div class="timing-options settings-language">
+        <button type="button" class="timing-option" data-app-language="en-US">English</button>
+        <button type="button" class="timing-option" data-app-language="zh-CN">简体中文</button>
+      </div>
+    </fieldset>
+    <fieldset class="settings-group">
+      <legend>New reminders</legend>
+      <label class="settings-switch-row"><span>Add to Calendar by default</span><input type="checkbox" role="switch" data-reminder-default="calendar"></label>
+      <label class="settings-switch-row"><span>Set an alarm by default</span><input type="checkbox" role="switch" data-reminder-default="alarm"></label>
+    </fieldset>
   </form>
 </dialog>
 <script>
@@ -290,7 +307,10 @@
   "Add Manually": "手动添加",
   "Subscribe": "订阅",
   "Language": "语言",
-  "Choose language": "选择语言",
+  "Settings": "设置",
+  "New reminders": "新建提醒",
+  "Add to Calendar by default": "默认加入系统日历",
+  "Set an alarm by default": "默认添加至闹钟",
   "Close": "关闭",
   "Save": "保存",
   "Add Event": "添加事件",
@@ -411,7 +431,22 @@
     }
   }
   document.title = tr(document.title);
-  const languageDialog = document.querySelector("#language-dialog");
+  const settingsDialog = document.querySelector("#settings-dialog");
+  const calendarDefaultKey = "alterme-calendar-default";
+  const alarmDefaultKey = "alterme-alarm-default";
+  const reminderDefaults = {
+    calendar: localStorage.getItem(calendarDefaultKey) !== "off",
+    alarm: localStorage.getItem(alarmDefaultKey) === "on"
+  };
+  for (const toggle of settingsDialog.querySelectorAll("[data-reminder-default]")) {
+    const preference = toggle.dataset.reminderDefault;
+    const key = preference === "calendar" ? calendarDefaultKey : alarmDefaultKey;
+    toggle.checked = reminderDefaults[preference];
+    toggle.addEventListener("change", () => {
+      reminderDefaults[preference] = toggle.checked;
+      localStorage.setItem(key, toggle.checked ? "on" : "off");
+    });
+  }
   if (location.hash === "#subscribe") {
     localStorage.setItem(onboardingKey, "1");
     location.replace("./paywall.html");
@@ -419,10 +454,10 @@
     location.replace("./onboarding.html");
   }
   document.querySelector("#subscribe").addEventListener("click", () => location.assign("./paywall.html"));
-  document.querySelector("#choose-language").addEventListener("click", () => {
-    if (document.querySelector("#mic").getAttribute("aria-pressed") !== "true") languageDialog.showModal();
+  document.querySelector("#open-settings").addEventListener("click", () => {
+    if (document.querySelector("#mic").getAttribute("aria-pressed") !== "true") settingsDialog.showModal();
   });
-  for (const button of languageDialog.querySelectorAll("[data-app-language]")) {
+  for (const button of settingsDialog.querySelectorAll("[data-app-language]")) {
     button.setAttribute("aria-pressed", button.dataset.appLanguage === locale);
     button.addEventListener("click", () => {
       localStorage.setItem(languageKey, button.dataset.appLanguage);
@@ -553,7 +588,7 @@
     const bridge = window.shijiCalendar;
     if (!bridge) return;
     const version = ++calendarVersion;
-    const events = reminders.filter(item => !item.todo && !item.example).map(calendarEvent)
+    const events = reminders.filter(item => !item.todo && !item.example && item.addToCalendar !== false).map(calendarEvent)
       .filter(event => Number.isFinite(event.startsAt));
     try {
       const { state } = await bridge.sync(events, askPermission);
@@ -1113,7 +1148,7 @@
       fields.alertTime.value = fields.time.value = clockFormat.format(nextHour);
       fields.repeat.value = "none";
     }
-    editedAlarm = !item.todo && Boolean(item.urgent);
+    editedAlarm = create || convertingTodo ? reminderDefaults.alarm : !item.todo && Boolean(item.urgent);
     updateAlarmChoice();
     updateEditorKind(Boolean(editingTodo), create);
     pauseButton.hidden = create || Boolean(item.todo);
@@ -1187,6 +1222,7 @@
     if (urgent && !existing.urgent && !await allowAlarmAction()) return;
     if (!dialog.open || editingId !== existing.id) return;
     Object.assign(existing, item, { todo, urgent, example:false });
+    if (!todo && (existing === manualItem || convertingTodo)) existing.addToCalendar = reminderDefaults.calendar;
     if (existing === manualItem) { reminders.push(existing); manualItem = null; }
     dialog.close();
     saveAndShow(existing.id);
@@ -1444,7 +1480,8 @@
       title:title || tr("New Reminder"),
       date, time, alertDate:dateFormat.format(alert), alertTime:clockFormat.format(alert),
       location:place?.[1].trim() || "", repeat, repeatInterval:customUnit ? interval : 1,
-      urgent:!noAlarm && Boolean(alarm)
+      addToCalendar:reminderDefaults.calendar,
+      urgent:!noAlarm && (Boolean(alarm) || reminderDefaults.alarm)
     };
   }
 
@@ -1455,7 +1492,7 @@
     changeFilter(isPast(item, Date.now()) ? "history" : filter === "all" ? "all" : item.todo ? "todo" : "pending");
     Array.from(cards.children).find(row => row.dataset.reminderId === id)?.scrollIntoView({ block:"nearest" });
     syncNotifications(!item.todo);
-    if (!item.todo) syncCalendar(true);
+    if (!item.todo) syncCalendar(item.addToCalendar !== false);
   }
 
   function reminderId() {
