@@ -151,6 +151,15 @@
   .header-action{padding:7px 8px;background:#fff9e9;border-color:#d9b866;white-space:nowrap}
   .date-row{justify-content:space-between;margin-bottom:8px}
   .date-row .manual-add{min-height:36px}
+  .date-row{flex-wrap:wrap}
+  .date-weather,.current-weather,.weather-button{display:inline-flex;align-items:center;gap:4px}
+  .date-weather{flex-wrap:wrap;column-gap:8px}
+  .weather-button{border:0;background:none;padding:0 2px;min-height:36px;color:var(--accent);font:inherit;font-size:12px;font-weight:650}
+  .current-weather{font-size:13px;font-weight:650;color:var(--accent);white-space:nowrap}
+  .current-weather .weather-icon{width:17px;height:17px;object-fit:contain}
+  .weather-credit{display:inline-flex;align-items:center;min-height:28px}
+  .weather-credit img{width:auto;height:12px}
+  .date-weather [hidden]{display:none}
   .filters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:100%;gap:clamp(4px,1.3vw,8px)}
   .filters .filter{min-block-size:44px;padding:0 2px;font-size:clamp(11px,3.15vw,14px)}
   .schedule-settings{display:grid;gap:4px}
@@ -179,7 +188,15 @@
         <button class="filter" type="button" data-filter="history" aria-pressed="false">Completed<span class="tab-badge" hidden></span></button>
       </div>
     </div>
-    <div class="date-row"><time class="header-date" id="header-date"></time><button class="manual-add" id="manual-add" type="button"><span aria-hidden="true">＋</span>Add Manually</button></div>
+    <div class="date-row">
+      <div class="date-weather">
+        <time class="header-date" id="header-date"></time>
+        <button class="weather-button" id="weather-button" type="button" hidden>Weather</button>
+        <span class="current-weather" id="current-weather" role="status" hidden><img class="weather-icon" alt="" hidden><span></span></span>
+        <a class="weather-credit" id="weather-credit" target="_blank" rel="noopener noreferrer" hidden><img alt="Apple Weather"></a>
+      </div>
+      <button class="manual-add" id="manual-add" type="button"><span aria-hidden="true">＋</span>Add Manually</button>
+    </div>
     <div class="waterfall" id="cards"></div>
   </main>
 </div>
@@ -281,6 +298,12 @@
   const onboardingKey = "alterme-onboarding-v1";
   const locale = localStorage.getItem(languageKey) === "zh-CN" ? "zh-CN" : "en-US";
   const translations = {
+    "Weather": "天气",
+    "Enable Location": "开启定位",
+    "Location Off": "定位已关闭",
+    "Checking Weather…": "正在查询天气…",
+    "Retry Weather": "重试天气",
+    "Open Settings to allow location for weather": "打开设置以允许天气使用定位",
   "Filter reminders": "筛选提醒",
   "All": "全部",
   "Upcoming": "待提醒",
@@ -446,6 +469,75 @@
   const today = dateFormat.format(new Date());
   const headerDate = document.querySelector("#header-date");
   const headerDateFormat = new Intl.DateTimeFormat(locale, { timeZone, month:"short", day:"numeric", weekday:"short" });
+  const weather = window.Capacitor?.getPlatform() === "ios" &&
+    localStorage.getItem(onboardingKey) && location.hash !== "#subscribe"
+    ? window.Capacitor.Plugins?.ShijiWeather
+    : undefined;
+  const weatherButton = document.querySelector("#weather-button");
+  const currentWeather = document.querySelector("#current-weather");
+  const weatherIcon = currentWeather.querySelector("img");
+  const weatherTemperature = currentWeather.querySelector("span");
+  const weatherCredit = document.querySelector("#weather-credit");
+  const weatherMark = weatherCredit.querySelector("img");
+  const weatherRefreshInterval = 15 * 60 * 1000;
+  let weatherState;
+  let weatherBusy = false;
+  let lastWeatherAttempt = 0;
+
+  async function refreshWeather(requestPermission = false) {
+    if (!weather || weatherBusy || document.visibilityState !== "visible") return;
+    if (!requestPermission && Date.now() - lastWeatherAttempt < weatherRefreshInterval) return;
+    weatherBusy = true;
+    weatherButton.disabled = true;
+    weatherButton.textContent = tr("Checking Weather…");
+    let result;
+    try {
+      result = await weather.getCurrent({ requestPermission });
+    } catch {
+      result = { state: "unavailable" };
+    } finally {
+      weatherBusy = false;
+      weatherButton.disabled = false;
+      lastWeatherAttempt = Date.now();
+    }
+
+    weatherState = result.state;
+    currentWeather.hidden = weatherState !== "ready";
+    weatherCredit.hidden = currentWeather.hidden;
+    weatherButton.hidden = weatherState === "ready" || weatherState === "unsupported";
+    weatherButton.removeAttribute("aria-label");
+
+    if (weatherState === "ready") {
+      weatherTemperature.textContent = result.temperature;
+      weatherIcon.hidden = !result.icon;
+      if (result.icon) weatherIcon.src = result.icon;
+      weatherIcon.alt = result.condition;
+      weatherCredit.href = result.legalURL;
+      weatherMark.src = result.markURL;
+      return;
+    }
+
+    if (weatherState === "denied") {
+      weatherButton.textContent = tr("Location Off");
+      weatherButton.setAttribute("aria-label", tr("Open Settings to allow location for weather"));
+    } else {
+      weatherButton.textContent = tr(weatherState === "permissionRequired" ? "Enable Location" : "Retry Weather");
+    }
+  }
+
+  if (weather) {
+    weatherButton.addEventListener("click", () => {
+      if (weatherState === "denied") {
+        lastWeatherAttempt = 0;
+        void weather.openSettings().catch(() => {});
+      } else {
+        void refreshWeather(true);
+      }
+    });
+    document.addEventListener("visibilitychange", () => void refreshWeather());
+    setInterval(() => void refreshWeather(), weatherRefreshInterval);
+    void refreshWeather();
+  }
   const recurrence = { none:tr("Does Not Repeat"), day:tr("Daily"), week:tr("Weekly"), month:tr("Monthly"), year:tr("Yearly") };
   const storageKey = "shiji-home-demo-v1";
   const cards = document.querySelector("#cards");
