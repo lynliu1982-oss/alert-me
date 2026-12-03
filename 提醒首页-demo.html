@@ -75,6 +75,7 @@
   .schedule-settings{min-inline-size:0;display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px}
   .repeat{display:flex;align-items:center;white-space:nowrap}
   .repeat select{min-height:30px;padding:0 2px;background:transparent;border:0;color:var(--ink);font-size:12px}
+  .repeat select,.fields select[name="repeat"]{-webkit-appearance:none;appearance:none}
   .alarm-toggle{display:grid;justify-items:center;gap:2px;border:0;background:none;color:var(--muted);padding:0}
   .alarm-icon{display:grid;place-items:center;width:48px;height:44px;border:1px solid transparent;border-radius:9px}
   .alarm-control{grid-column:2;grid-row:1 / span 2;align-self:start;display:grid;justify-items:center;gap:2px;color:var(--muted);font-size:11px;white-space:nowrap}
@@ -359,16 +360,7 @@
   "Reopen": "恢复",
   "Complete": "办结",
   "Delete": "删除",
-  "To-do deleted": "已删除待办",
-  "Reminder deleted": "已删除提醒",
-  "Reminder time updated": "已更新提醒时间",
-  "Converted to reminder": "已设为提醒",
-  "To-do saved": "已保存待办",
-  "Reminder saved": "已保存提醒",
   "Tap the microphone or type a reminder.": "点麦克风说一句，或输入提醒内容。",
-  "To-do added": "已创建待办",
-  "Reminder added": "已创建提醒",
-  "Repeating reminder added · First alert: ": "已创建重复提醒 · 首次提醒：",
   "Listening...": "正在听…",
   "Listening. Tap the microphone again when done.": "正在听，说完再点一次麦克风。",
   "Opening the microphone...": "正在打开麦克风…",
@@ -384,15 +376,12 @@
   "Open Calendar Settings": "打开日历设置",
   "Allow full calendar access to sync reminders automatically.": "允许完全访问日历后，提醒会自动同步。",
   "Calendar access is restricted on this device.": "此设备限制了日历访问。",
-  "Synced to Calendar.": "已同步到日历。",
   "No writable default calendar. Check your calendar accounts in Settings.": "没有可写入的默认日历，请检查系统日历账户。",
   "Could not sync to Calendar.": "暂时无法同步到日历。",
   "Allow full calendar access for AlertMe in Settings.": "请在系统设置中允许 AlertMe 完全访问日历。",
   "Could not open Calendar.": "无法打开系统日历。",
-  "Notifications scheduled.": "已安排系统通知。",
-  "Alarm scheduled.": "已安排闹钟。",
-  "No upcoming reminders to schedule.": "没有待安排的未来提醒。",
   "Allow alarm access in Settings.": "请在系统设置中允许闹钟权限。",
+  "Notifications may be delayed.": "通知可能延迟。",
   "Allow notifications for AlterMe in Settings.": "请在系统设置中允许 AlterMe 通知。",
   "System alarms require iOS 26 or later.": "系统闹钟需要 iOS 26 或更新版本。",
   "Some alarms could not be scheduled.": "部分闹钟未能安排。",
@@ -580,7 +569,7 @@
       } else if (state === "restricted") {
         calendarStatus.textContent = tr("Calendar access is restricted on this device.");
       } else {
-        calendarStatus.textContent = askPermission ? tr("Synced to Calendar.") : "";
+        calendarStatus.textContent = "";
       }
     } catch (error) {
       if (version !== calendarVersion) return;
@@ -636,10 +625,7 @@
   let syncVersion = 0;
 
   async function syncNotifications(askPermission = false) {
-    if (!notificationBridge) {
-      if (askPermission) notificationStatus.textContent = "Saved in the browser. Use the mobile app for notifications when it is closed.";
-      return;
-    }
+    if (!notificationBridge) return;
     const version = ++syncVersion;
     try {
       const result = await notificationBridge.sync(reminders.filter(item => !item.todo), askPermission);
@@ -652,13 +638,10 @@
         partial: tr("Some alarms could not be scheduled.")
       })[result.alarm];
       const notificationMessage = ({
-        scheduled: askPermission || alarmMessage ? tr("Notifications scheduled.") : "",
         permission: tr("Allow notifications for AlterMe in Settings."),
-        inexact: "Notifications scheduled. Delivery may be delayed.",
-        empty: askPermission && !result.usedAlarm && !alarmMessage ? tr("No upcoming reminders to schedule.") : ""
+        inexact: tr("Notifications may be delayed.")
       })[result.notification];
       notificationStatus.textContent = [
-        askPermission && result.usedAlarm ? tr("Alarm scheduled.") : "",
         alarmMessage,
         notificationMessage
       ].filter(Boolean).join(" ");
@@ -1027,7 +1010,7 @@
       remove.setAttribute("aria-label", "Delete · " + item.title);
       remove.addEventListener("click", () => {
         reminders = reminders.filter(reminder => reminder.id !== item.id);
-        feedback.textContent = item.todo ? tr("To-do deleted") : tr("Reminder deleted");
+        feedback.textContent = "";
         persist();
         syncNotifications();
         syncCalendar();
@@ -1072,7 +1055,6 @@
       item.alertTime = clockFormat.format(alert);
       item.example = false;
       timingDialog.close();
-      feedback.textContent = tr("Reminder time updated");
       saveAndShow(item.id);
     });
   }
@@ -1206,7 +1188,6 @@
     if (!dialog.open || editingId !== existing.id) return;
     Object.assign(existing, item, { todo, urgent, example:false });
     if (existing === manualItem) { reminders.push(existing); manualItem = null; }
-    feedback.textContent = convertingTodo ? tr("Converted to reminder") : existing.todo ? tr("To-do saved") : tr("Reminder saved");
     dialog.close();
     saveAndShow(existing.id);
   });
@@ -1468,6 +1449,7 @@
   }
 
   function saveAndShow(id) {
+    feedback.textContent = "";
     persist();
     const item = reminders.find(item => item.id === id);
     changeFilter(isPast(item, Date.now()) ? "history" : filter === "all" ? "all" : item.todo ? "todo" : "pending");
@@ -1500,9 +1482,6 @@
     reminders.push(item);
     phrase.value = "";
     phrase.blur();
-    feedback.textContent = item.todo ? tr("To-do added") : item.repeat === "none"
-      ? tr("Reminder added")
-      : tr("Repeating reminder added · First alert: ") + item.alertDate + " " + item.alertTime;
     saveAndShow(item.id);
   });
 
