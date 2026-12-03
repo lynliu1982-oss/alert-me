@@ -6,6 +6,8 @@ on:
       - .github/workflows/alert-me-signing-check.yml
       - '提醒首页-demo.html'
       - notifications.js
+      - build-web.mjs
+      - 'assets/alertme-subscription/**'
       - 'ios/**'
 permissions:
   contents: read
@@ -37,6 +39,9 @@ jobs:
           grep -Fq 'background:#ffe3a6' '提醒首页-demo.html'
           test "$(git hash-object ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png)" = 20afbeed5e6475504face89fae959ef3bf179007
           pnpm build:web
+          test -s www/onboarding.html
+          test -s www/paywall.html
+          test -s www/privacy.html
           pnpm exec cap sync ios
           display_version=$(TZ=Asia/Shanghai date '+v%Y%m%d-%H%M')
           xcodebuild archive -project ios/App/App.xcodeproj -scheme App \
