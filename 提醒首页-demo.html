@@ -552,7 +552,7 @@
 
   function persist() {
     try { localStorage.setItem(storageKey, JSON.stringify(reminders)); }
-    catch { feedback.textContent = "This browser could not save your changes."; }
+    catch { feedback.textContent = locale === "zh-CN" ? "当前浏览器无法保存更改。" : "This browser could not save your changes."; }
   }
 
   const calendarStatus = document.querySelector("#calendar-status");
@@ -736,11 +736,16 @@
   function timingLabel(item) {
     const minutes = timingOffset(item);
     if (minutes === 0) return tr("At Event Time");
+    if (locale === "zh-CN" && minutes > 0) {
+      if (minutes % 1440 === 0) return "提前 " + minutes / 1440 + " 天";
+      if (minutes % 60 === 0) return "提前 " + minutes / 60 + " 小时";
+      if (minutes < 60) return "提前 " + minutes + " 分钟";
+    }
     if (minutes > 0 && minutes % 1440 === 0) return minutes / 1440 + (minutes === 1440 ? " day before" : " days before");
     if (minutes > 0 && minutes % 60 === 0) return minutes / 60 + (minutes === 60 ? " hour before" : " hours before");
     if (minutes > 0 && minutes < 60) return minutes + (minutes === 1 ? " minute before" : " minutes before");
     const alertTime = item.alertDate === item.date ? item.alertTime : shortDate(item.alertDate) + " " + item.alertTime;
-    return "At " + alertTime;
+    return locale === "zh-CN" ? alertTime + " 提醒" : "At " + alertTime;
   }
 
   function isPast(item, now) {
@@ -928,7 +933,7 @@
         const settings = element("div", "settings");
         const repeat = element("label", "repeat");
         const select = element("select");
-        select.setAttribute("aria-label", "Repeat for " + item.title);
+        select.setAttribute("aria-label", locale === "zh-CN" ? item.title + "的重复周期" : "Repeat for " + item.title);
         setOptions(select, item.repeat, item.repeatInterval);
         select.addEventListener("change", () => {
           if (select.value === "custom") {
@@ -1453,11 +1458,11 @@
       .trim().replace(/\s+/g, " ").replace(/\s+([.!?])/g, "$1");
 
     if (!(relative || explicit || weekday || recognizedTime || relativeTimestamp || repeat !== "none")) {
-      return { title:title || "New To-do", todo:true, location:place?.[1].trim() || "", urgent:false };
+      return { title:title || tr("New To-do"), todo:true, location:place?.[1].trim() || "", urgent:false };
     }
 
     return {
-      title:title || "New Reminder",
+      title:title || tr("New Reminder"),
       date, time, alertDate:dateFormat.format(alert), alertTime:clockFormat.format(alert),
       location:place?.[1].trim() || "", repeat, repeatInterval:customUnit ? interval : 1,
       urgent:!noAlarm && Boolean(alarm)
