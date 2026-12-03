@@ -1,0 +1,62 @@
+name: Check Alert Me upload processing
+on:
+  push:
+    branches: [codex/alert-me-testflight-signing]
+    paths: [.github/workflows/alert-me-testflight-delivery-check.yml]
+permissions: {}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Read current App Store Connect delivery status
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          node --input-type=module <<'JS'
+          import { sign } from 'node:crypto';
+
+          const buildNumber = '47077940416';
+          const keyId = process.env.ASC_KEY_ID.match(/\b[A-Z0-9]{10}\b/)[0];
+          const issuer = process.env.ASC_ISSUER_ID.match(/\b[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\b/)[0];
+          let key = process.env.ASC_KEY_P8.trim().replaceAll('\\n', '\n');
+          if (!key.includes('BEGIN PRIVATE KEY')) key = Buffer.from(key, 'base64').toString();
+          const encode = value => Buffer.from(JSON.stringify(value)).toString('base64url');
+          function auth() {
+            const now = Math.floor(Date.now() / 1000);
+            const input = [encode({ alg: 'ES256', kid: keyId, typ: 'JWT' }),
+              encode({ iss: issuer, iat: now, exp: now + 120, aud: 'appstoreconnect-v1' })].join('.');
+            return input + '.' + sign('sha256', Buffer.from(input), {
+              key, dsaEncoding: 'ieee-p1363',
+            }).toString('base64url');
+          }
+          async function get(path) {
+            const response = await fetch('https://api.appstoreconnect.apple.com/v1/' + path, {
+              headers: { Authorization: 'Bearer ' + auth() },
+              signal: AbortSignal.timeout(15000),
+            });
+            if (!response.ok) throw Error('App Store Connect API returned HTTP ' + response.status);
+            return (await response.json()).data;
+          }
+
+
+
+          const app = '6841017711';
+          const check = async (label, route, select) => {
+            try {
+              console.log(label + ': ' + JSON.stringify(select(await get(route))));
+            } catch (error) {
+              console.log(label + ': ' + error.message);
+            }
+          };
+          await Promise.all([
+            check('Visible build', 'builds?' + new URLSearchParams({ 'filter[app]': app, 'filter[version]': buildNumber }),
+              rows => rows.map(row => ({ build: row.attributes.version, state: row.attributes.processingState }))),
+            check('Recorded uploads', 'apps/' + app + '/buildUploads?limit=80',
+              rows => rows.slice(0, 10).map(row => ({ build: row.attributes.cfBundleVersion, state: row.attributes.state?.state ?? row.attributes.state?.value ?? 'unknown' }))),
+            check('Delivery receipt', 'buildUploads/2eb43f5f-7c83-46c1-8a67-5b4b3a896cf8',
+              row => ({ build: row.attributes.cfBundleVersion, state: row.attributes.state?.state ?? row.attributes.state?.value ?? 'unknown' })),
+          ]);
+          JS
