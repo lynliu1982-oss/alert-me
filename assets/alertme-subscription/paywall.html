@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en-US">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#322416">
+  <title>Alert Me · Subscription</title>
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, -apple-system, sans-serif; }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; min-height: 100svh; display: grid; place-items: center; background: #241a11; }
+    button, a { font: inherit; }
+    button:focus-visible, a:focus-visible { outline: 3px solid #fff8e8; outline-offset: 4px; }
+    .screen {
+      position: relative; isolation: isolate; overflow: hidden; container-type: inline-size;
+      width: min(100%, 36rem); min-height: 100svh; background: #38281a;
+    }
+    .cta {
+      display: grid; place-items: center; min-height: max(48px, 13cqw);
+      padding: 0.7rem 1rem; border: 0; border-radius: 999px; cursor: pointer;
+      background: linear-gradient(105deg, #ffe6a3, #f9ca65); color: #312012;
+      text-decoration: none; font-weight: 750; font-size: clamp(1rem, 4.3cqw, 1.4rem);
+      box-shadow: 0 8px 22px #120c0633;
+    }
+    .paywall {
+      display: flex; flex-direction: column; justify-content: center; gap: 5cqw;
+      color: #fff4db; padding: 9cqw;
+      background: radial-gradient(ellipse at 72% 57%, #654621, transparent 65%), #322416;
+    }
+    .paywall img { width: 13cqw; border-radius: 3cqw; }
+    .paywall h1 { margin: 0; font-size: 11cqw; letter-spacing: -.045em; line-height: 1; }
+    .paywall p { margin: 0; font-size: clamp(1rem, 4.5cqw, 1.4rem); line-height: 1.5; }
+    .paywall { min-height: 100svh; justify-content:flex-start; padding:0; gap:0; }
+    .offer { flex:none; text-align:center; padding:max(9cqw, env(safe-area-inset-top)) 7.8cqw 6.5cqw; }
+    .offer-brand { display:flex; align-items:center; justify-content:center; gap:1.8cqw; margin-bottom:3.4cqw; font-size:clamp(.87rem,3.9cqw,1.08rem); font-weight:650; color:#f3dfc6; }
+    .offer-brand img { width:6.5cqw; height:6.5cqw; border-radius:1.8cqw; }
+    .offer h1 { font-size:clamp(1.2rem,5.8cqw,1.85rem); font-weight:650; line-height:1.2; }
+    .features { display:grid; gap:clamp(.62rem,2.6cqw,.92rem); max-width:25rem; padding:0; margin:clamp(.95rem,4.7cqw,1.6rem) auto; text-align:left; list-style:none; }
+    .features li { display:grid; grid-template-columns:1.5rem minmax(0,1fr); gap:.64rem; align-items:start; line-height:1.24; }
+    .features .check { display:grid; place-items:center; width:1.34rem; aspect-ratio:1; margin-top:.07rem; border-radius:50%; color:#ffda84; background:#ffce6540; font-size:.79rem; font-weight:800; }
+    .features strong { display:block; font-size:clamp(.9rem,4cqw,1.08rem); font-weight:690; }
+    .features small { display:block; color:#ecd6bd; font-size:clamp(.76rem,3.3cqw,.91rem); margin-top:.13rem; }
+    @media (max-height:650px) { .offer { padding-top:max(5cqw, env(safe-area-inset-top)); padding-bottom:4.5cqw; } .features { gap:.51rem; margin-block:.78rem; } }
+    .purchase { width:100%; min-height:max(58px,15cqw); color:#29190c; border:1px solid #ffe29a; background:linear-gradient(105deg,#ffdf79,#ffc044); font-size:clamp(1.12rem,5cqw,1.48rem); box-shadow:0 9px 26px #180d0955; }
+    .offer .purchase-note { margin:2.4cqw auto 0; color:#f0dec8; font-size:clamp(.78rem,3.25cqw,.95rem); }
+    .offer .purchase-status { margin:3cqw auto 0; padding:2.6cqw 3cqw; max-width:27rem; border:1px solid #e4b76c67; border-radius:2.4cqw; color:#fff4df; background:#23160e44; font-size:clamp(.85rem,3.55cqw,1rem); }
+
+    .plans { flex:1; background:#fff8eb; color:#352418; padding:5cqw 8cqw max(4cqw,env(safe-area-inset-bottom)); border-radius:6cqw 6cqw 0 0; }
+    .plans h2 { margin:0 0 1.6cqw; font-size:clamp(1.02rem,5cqw,1.5rem); }
+    .plans p { color:#715845; font-size:.91rem; }
+    .plans summary,.back { min-height:44px; color:#69472c; cursor:pointer; padding-block:.7rem; text-underline-offset:.22em; }
+    .plans summary { font-size:.91rem; font-weight:650; text-decoration:underline; }
+    .plans a:focus-visible,.plans summary:focus-visible { outline-color:#69472c; }
+    .back { display:inline-flex; margin-top:.3rem; font-size:.86rem; }
+    .plans { display:flex; flex-direction:column; }
+    .footer-links { display:flex; flex-wrap:wrap; align-items:center; gap:0 .85rem; margin-top:auto; padding-top:.32rem; border-top:1px solid #e9d9c5; }
+    .footer-links a,.footer-links button { display:inline-flex; align-items:center; min-height:44px; padding:0; color:#69472c; font-size:.78rem; font-weight:620; text-decoration:underline; text-underline-offset:.2em; }
+    .footer-links button { border:0; background:transparent; cursor:pointer; }
+    .footer-links a:focus-visible,.footer-links button:focus-visible { outline-color:#69472c; }
+    .restore-status { flex-basis:100%; padding-bottom:.45rem; }
+
+  </style>
+</head>
+<body>
+  <main class="screen">
+    <section id="paywall" class="paywall" aria-labelledby="paywall-title">
+      <div class="offer">
+        <div class="offer-brand"><img src="data:image/png;base64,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" alt=""> Alert Me</div>
+        <h1 id="paywall-title" tabindex="-1">Never forget a thing.</h1>
+        <ul class="features" aria-label="What Alert Me can do">
+          <li><span class="check" aria-hidden="true">✓</span><span><strong>Remind me at an exact time</strong><small>At 8:45 tomorrow morning.</small></span></li>
+          <li><span class="check" aria-hidden="true">✓</span><span><strong>Set a custom interval</strong><small>In 50 days or every 45 days.</small></span></li>
+          <li><span class="check" aria-hidden="true">✓</span><span><strong>Create reminders by voice</strong><small>Say what to remember and when.</small></span></li>
+          <li><span class="check" aria-hidden="true">✓</span><span><strong>Make a to-do list</strong><small>Add tasks and check them off.</small></span></li>
+        </ul>
+        <button id="purchase-continue" class="cta purchase" type="button" aria-describedby="purchase-note">Continue</button>
+        <p class="purchase-note" id="purchase-note">Apple App Store subscription</p>
+        <p class="purchase-status" id="purchase-status" role="status" hidden></p>
+      </div>
+      <div class="plans">
+        <h2>Subscription</h2>
+        <details><summary>View plans</summary><p>Plans and pricing are unavailable in this version.</p></details>
+        <div><a class="back" href="./index.html">Back to Alert Me</a></div>
+        <nav class="footer-links" aria-label="Subscription support and legal">
+          <button id="restore-purchases" type="button">Restore Purchases</button>
+          <a href="./privacy.html">Privacy Policy</a>
+          <a href="https://www.apple.com/legal/internet-services/itunes/dev/stdeula/">Terms of Use</a>
+          <p class="restore-status" id="restore-status" role="status" hidden></p>
+        </nav>
+      </div>
+    </section>
+  </main>
+  <script>
+    const chinese = localStorage.getItem("alterme-language-v1") === "zh-CN";
+    const translations = {
+      "Alert Me · Subscription": "Alert Me · 订阅",
+      "Never forget a thing.": "再也不怕忘事。",
+      "What Alert Me can do": "Alert Me 的功能",
+      "Remind me at an exact time": "在指定时间提醒",
+      "At 8:45 tomorrow morning.": "比如明早 8 点 45 分。",
+      "Set a custom interval": "自定义提醒周期",
+      "In 50 days or every 45 days.": "比如 50 天后，或每隔 45 天。",
+      "Create reminders by voice": "用语音创建提醒",
+      "Say what to remember and when.": "说出要提醒的事和时间。",
+      "Make a to-do list": "创建待办清单",
+      "Add tasks and check them off.": "添加任务，完成后直接打勾。",
+      "Continue": "继续",
+      "Apple App Store subscription": "Apple App Store 订阅",
+      "Subscription": "订阅",
+      "View plans": "查看方案",
+      "Plans and pricing are unavailable in this version.": "当前版本暂未提供订阅方案和价格。",
+      "Back to Alert Me": "返回 Alert Me",
+      "Subscription support and legal": "订阅帮助与法律条款",
+      "Restore Purchases": "恢复购买",
+      "Privacy Policy": "隐私政策",
+      "Terms of Use": "使用条款",
+      "Subscriptions are unavailable in this version.": "当前版本暂未开放订阅。",
+      "Purchase restoration is unavailable in this version.": "当前版本暂未开放恢复购买。"
+    };
+    const tr = text => chinese && Object.hasOwn(translations, text) ? translations[text] : text;
+    if (chinese) {
+      document.documentElement.lang = "zh-CN";
+      document.title = tr(document.title);
+      const labels = document.querySelectorAll("h1, h2, strong, small, button, a, summary, p");
+      for (const label of labels) label.textContent = tr(label.textContent);
+      for (const node of document.querySelectorAll("[aria-label]")) {
+        node.setAttribute("aria-label", tr(node.getAttribute("aria-label")));
+      }
+    }
+    for (const [action, status, text] of [
+      ["purchase-continue", "purchase-status", "Subscriptions are unavailable in this version."],
+      ["restore-purchases", "restore-status", "Purchase restoration is unavailable in this version."]
+    ]) {
+      document.getElementById(action).addEventListener("click", () => {
+        const message = document.getElementById(status);
+        message.textContent = tr(text);
+        message.hidden = false;
+      });
+    }
+  </script>
+</body>
+</html>

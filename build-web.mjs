@@ -1,4 +1,4 @@
-import { readFile, readdir, mkdir, writeFile } from "node:fs/promises";
+import { copyFile, readFile, readdir, mkdir, writeFile } from "node:fs/promises";
 import { build } from "esbuild";
 
 await mkdir("www", { recursive: true });
@@ -7,6 +7,9 @@ const introParts = (await readdir(introDir)).filter(name => name.startsWith("par
 if (!introParts.length) throw new Error("AlertMe onboarding is missing");
 const intro = await Promise.all(introParts.map(name => readFile(introDir + "/" + name, "utf8")));
 await writeFile("www/onboarding.html", intro.join(""));
+for (const page of ["paywall.html", "privacy.html"]) {
+  await copyFile("assets/alertme-subscription/" + page, "www/" + page);
+}
 const html = await readFile("提醒首页-demo.html", "utf8");
 await writeFile("www/index.html", html.replace("</head>", '<script src="./notifications.js"></script>\n</head>'));
 await build({

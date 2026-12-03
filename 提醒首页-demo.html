@@ -21,13 +21,17 @@
   .brand,.brand:active{opacity:1;cursor:default;-webkit-tap-highlight-color:transparent;user-select:none}
   .mark{display:grid;place-items:center;width:40px;height:40px;border-radius:13px;background:#f8d58a;color:#684420}
   svg{display:block;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
-  .page-content{flex:1;background:#fff linear-gradient(180deg,#f8d37b 0%,#fff1ce 42%,#fff 100%) no-repeat;background-size:100% 100vh;background-size:100% 100svh}
+  .page-content{flex:1;background:#f3ce7c radial-gradient(ellipse 115% 103svh at top right,#fffdf3 0%,#fff4d7 26%,#fbe5a8 56%,#f3ce7c 100%) no-repeat}
   main{padding-block:18px 145px}
   .toolbar{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:16px}
   .filters{display:flex;flex-wrap:wrap;align-items:center;gap:8px clamp(5px,1.5vw,8px);max-inline-size:100%}
   .filter{border:1px solid transparent;background:transparent;padding:8px 12px;border-radius:12px;font-size:14px;color:var(--muted)}
   .filters .filter{position:relative;min-block-size:40px;padding:0 clamp(6px,2vw,12px);border-color:#e4d5c2;background:#fffdfa;font-size:clamp(12px,3.4vw,14px);white-space:nowrap}
-  .filters .filter[aria-pressed="true"]{border-color:#d9b66a;background:#f9e2ad;color:#573820;font-weight:700}
+  .filters .filter[data-filter="all"]{background:#f9e2ad;border-color:#d9b66a;color:#573820}
+  .filters .filter[data-filter="pending"]{background:#bddcf7;border-color:#8cb5d6;color:#1c3b59}
+  .filters .filter[data-filter="todo"]{background:#77aa7d;border-color:#5f9165;color:#16351c}
+  .filters .filter[data-filter="history"]{background:#e4e5e7;border-color:#bdbfc5;color:#3c4048}
+  .filters .filter[aria-pressed="true"]{font-weight:700;box-shadow:inset 0 0 0 1.5px currentColor}
   .tab-badge{position:absolute;inset-block-start:-7px;inset-inline-end:2px;padding-inline:2px;border-radius:4px;background:var(--paper);color:#b8322e;font-size:10px;font-weight:700;line-height:1.2;font-variant-numeric:tabular-nums;pointer-events:none}
   .manual-add{margin-inline-start:auto;display:inline-flex;align-items:center;gap:3px;min-height:44px;padding:0 3px;border:0;background:none;color:var(--accent);font-size:12px;font-weight:700;white-space:nowrap}
   .manual-add span{font-size:18px;line-height:1}
@@ -84,7 +88,7 @@
   .done[aria-pressed="true"] .done-mark{position:relative;overflow:visible;background:var(--accent);border:2px solid var(--accent);box-shadow:inset 0 1px 1px #ffffff45,0 1px 2px #754a2c50}
   .done[aria-pressed="true"] .done-mark::after{content:"";position:absolute;left:1px;top:-6px;width:22px;height:20px;background:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 20'%3E%3Cpath d='M2 12l5 5L20 3' fill='none' stroke='%23fff7e6' stroke-width='2.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");filter:drop-shadow(0 1px 0 #63351760)}
   .empty{margin:0;padding:18px;color:var(--muted);border:1px dashed var(--line);border-radius:14px}
-  .dock{position:fixed;bottom:0;left:0;right:0;background:linear-gradient(transparent,#fff 100%);padding:16px 0 max(15px,env(safe-area-inset-bottom));z-index:2}
+  .dock{position:fixed;bottom:0;left:0;right:0;background:linear-gradient(transparent,#f3ce7ce8 100%);padding:16px 0 max(15px,env(safe-area-inset-bottom));z-index:2}
   .dock-inner{--gutter:clamp(.65rem,3.6vw,1.5rem)}
   .feedback{margin:0 0 7px;font-size:12px;color:var(--muted);text-align:center}
   .feedback:empty{display:none}
@@ -153,8 +157,9 @@
   .schedule-row{display:flex;align-items:center;gap:5px;min-inline-size:0}
   .schedule-row :is(.repeat,.timing,select){min-inline-size:0;max-inline-size:100%}
   .schedule-row .timing{white-space:normal;text-align:start}
-  .schedule-icon{display:grid;place-items:center;width:19px;height:19px;flex:none;font-size:11px;border-radius:7px;background:#faefd2}
-  .schedule-row + .schedule-row .schedule-icon{background:#e6f1e4}
+  .schedule-icon{display:grid;place-items:center;width:19px;height:19px;flex:none;color:#9b632b}
+  .schedule-row + .schedule-row .schedule-icon{color:#4e7953}
+  .schedule-icon svg{width:16px;height:16px}
 </style>
 </head>
 <body>
@@ -239,6 +244,7 @@
   <div class="editor-head"><h2 id="developer-heading">Developer · Speech Diagnostics</h2></div>
   <pre id="speech-diagnostics" aria-live="polite" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre>
   <form method="dialog" class="editor-foot">
+    <button type="button" class="pause" id="replay-onboarding">Replay Onboarding</button>
     <button type="button" class="pause" id="refresh-speech-diagnostics">Refresh</button>
     <button type="submit" class="save">Close</button>
   </form>
@@ -268,14 +274,6 @@
       <button type="button" class="timing-option" data-app-language="en-US">English</button>
       <button type="button" class="timing-option" data-app-language="zh-CN">简体中文</button>
     </div>
-  </form>
-</dialog>
-<dialog id="subscription-dialog" aria-labelledby="subscription-title">
-  <form method="dialog">
-    <div class="editor-head"><h2 id="subscription-title">AlertMe</h2><button type="submit" class="close" aria-label="Close">×</button></div>
-    <p>Set reminders with your voice.</p>
-    <p>Subscriptions are not available in this build.</p>
-    <div class="editor-foot"><button class="save" type="submit">Continue</button></div>
   </form>
 </dialog>
 <script>
@@ -399,9 +397,7 @@
   "System alarms require iOS 26 or later.": "系统闹钟需要 iOS 26 或更新版本。",
   "Some alarms could not be scheduled.": "部分闹钟未能安排。",
   "Could not schedule notifications. Check permissions and reopen the app.": "通知安排失败，请检查权限后重新打开 App。",
-  "Set reminders with your voice.": "说一句，就能添加提醒。",
-  "Subscriptions are not available in this build.": "当前版本暂未开放订阅。",
-  "Continue": "继续",
+  "Replay Onboarding": "重走引导流程",
   "Open this page in a browser with JavaScript enabled.": "请在支持 JavaScript 的浏览器中打开此页。",
   "AlterMe · My Reminders": "AlterMe · 我的提醒",
   "Submit the project proposal": "提交项目方案",
@@ -426,16 +422,14 @@
     }
   }
   document.title = tr(document.title);
-  const subscriptions = document.querySelector("#subscription-dialog");
   const languageDialog = document.querySelector("#language-dialog");
-  if (window.Capacitor?.getPlatform() === "ios" && !localStorage.getItem(onboardingKey) && location.hash !== "#subscribe") {
+  if (location.hash === "#subscribe") {
+    localStorage.setItem(onboardingKey, "1");
+    location.replace("./paywall.html");
+  } else if (window.Capacitor?.getPlatform() === "ios" && !localStorage.getItem(onboardingKey)) {
     location.replace("./onboarding.html");
   }
-  if (location.hash === "#subscribe") {
-    history.replaceState(null, "", location.pathname + location.search);
-    subscriptions.showModal();
-  }
-  document.querySelector("#subscribe").addEventListener("click", () => subscriptions.showModal());
+  document.querySelector("#subscribe").addEventListener("click", () => location.assign("./paywall.html"));
   document.querySelector("#choose-language").addEventListener("click", () => {
     if (document.querySelector("#mic").getAttribute("aria-pressed") !== "true") languageDialog.showModal();
   });
@@ -977,9 +971,13 @@
           syncCalendar();
         });
         const scheduleSettings = element("div", "schedule-settings");
-        for (const [control, symbol] of [[repeat, "🔁"], [timing, "⏰"]]) {
+        for (const [control, path] of [
+          [repeat, "M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4m14-1v2a3 3 0 0 1-3 3H3"],
+          [timing, "M12 8v5l2 2M5 3 2 6m17-3 3 3M6 19l-2 2m14-2 2 2M20 13a8 8 0 1 1-16 0 8 8 0 0 1 16 0Z"]
+        ]) {
           const line = element("div", "schedule-row");
-          const icon = element("span", "schedule-icon", symbol);
+          const icon = element("span", "schedule-icon");
+          icon.innerHTML = '<svg viewBox="0 0 24 24"><path d="' + path + '"/></svg>';
           icon.setAttribute("aria-hidden", "true");
           line.append(icon, control);
           scheduleSettings.append(line);
@@ -1563,6 +1561,7 @@
     if (!developerDialog.open) developerDialog.showModal();
     void refreshSpeechDiagnostics();
   });
+  document.querySelector("#replay-onboarding").addEventListener("click", () => location.assign("./onboarding.html"));
   document.querySelector("#refresh-speech-diagnostics").addEventListener("click", refreshSpeechDiagnostics);
   let recognition;
   let nativeRecording = false;
