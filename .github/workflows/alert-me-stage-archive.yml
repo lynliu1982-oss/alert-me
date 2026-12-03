@@ -17,14 +17,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/15597286345/zip" > "$RUNNER_TEMP/archive.zip"
-          echo "e9561682ca29e7980af545ec0b699d61b81b7f599416e0757e8ee43989cf354c  $RUNNER_TEMP/archive.zip" | sha256sum -c -
-          mkdir -p alert-me-transfer/compiled
-          unzip -p "$RUNNER_TEMP/archive.zip" AlertMe-app.zip | base64 -w0 > alert-me-transfer/compiled/46868726115.b64
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/15673022926/zip" > "$RUNNER_TEMP/archive.zip"
+          echo "483c911e0f82b292ac9c37ad5e63facce582f9b553f991454b761e12c61ba104  $RUNNER_TEMP/archive.zip" | sha256sum -c -
+          mkdir -p alert-me-transfer/compiled/47008570024
+          unzip -p "$RUNNER_TEMP/archive.zip" AlertMe-app.zip | base64 -w0 | split -b 600000 -a 3 - alert-me-transfer/compiled/47008570024/part-
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add alert-me-transfer/compiled/46868726115.b64
-          git commit -m 'Stage verified calendar sync build'
+          git add alert-me-transfer/compiled/47008570024
+          git commit -m 'Stage verified onboarding archive'
           git push
       - name: Report archive transfer
         if: always()
