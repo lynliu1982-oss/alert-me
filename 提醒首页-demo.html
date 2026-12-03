@@ -300,10 +300,10 @@
   const translations = {
     "Weather": "天气",
     "Enable Location": "开启定位",
-    "Location Off": "定位已关闭",
+    "Enable location for live weather": "开启定位，查看实时天气",
     "Checking Weather…": "正在查询天气…",
     "Retry Weather": "重试天气",
-    "Open Settings to allow location for weather": "打开设置以允许天气使用定位",
+    "Enable location for live weather. Opens Settings.": "开启定位，查看实时天气。打开系统设置。",
   "Filter reminders": "筛选提醒",
   "All": "全部",
   "Upcoming": "待提醒",
@@ -518,8 +518,8 @@
     }
 
     if (weatherState === "denied") {
-      weatherButton.textContent = tr("Location Off");
-      weatherButton.setAttribute("aria-label", tr("Open Settings to allow location for weather"));
+      weatherButton.textContent = tr("Enable location for live weather");
+      weatherButton.setAttribute("aria-label", tr("Enable location for live weather. Opens Settings."));
     } else {
       weatherButton.textContent = tr(weatherState === "permissionRequired" ? "Enable Location" : "Retry Weather");
     }
