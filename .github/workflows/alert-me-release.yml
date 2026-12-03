@@ -1,0 +1,278 @@
+name: Alert Me — Release to TestFlight
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [.github/workflows/alert-me-release.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: alert-me-testflight-release
+  cancel-in-progress: false
+
+jobs:
+  credentials:
+    if: github.repository == 'lynliu1982-oss/alert-me' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check configured credentials
+        env:
+          CERT_P12: ${{ secrets.IOS_DIST_CERT_P12_BASE64 || secrets.ADHOC_CERT_P12 }}
+          APP_STORE_PROFILE: ${{ secrets.IOS_APPSTORE_PROFILE_BASE64 || secrets.APPSTORE_PROFILE }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          missing=0
+          for key in CERT_P12 APP_STORE_PROFILE ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8; do
+            if [[ -z "${!key}" ]]; then
+              echo "::error::Missing $key in the Alert Me repository Actions secrets."
+              missing=1
+            fi
+          done
+          exit "$missing"
+  release:
+    if: github.event_name == 'workflow_dispatch'
+    needs: credentials
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: codex/alert-me-testflight-signing
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build unsigned Alert Me archive
+        run: |
+          set -euo pipefail
+          corepack enable
+          corepack prepare pnpm@10 --activate
+          pnpm install --frozen-lockfile
+          pnpm build:web
+          pnpm exec cap sync ios
+          display_version=$(TZ=Asia/Shanghai date '+v%Y%m%d-%H%M')
+          xcodebuild archive -project ios/App/App.xcodeproj -scheme App \
+            -configuration Release -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/AlertMe.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO CURRENT_PROJECT_VERSION="$GITHUB_RUN_ID" \
+            ALTERME_DISPLAY_VERSION="$display_version"
+          plist="$RUNNER_TEMP/AlertMe.xcarchive/Products/Applications/App.app/Info.plist"
+          [[ $(/usr/libexec/PlistBuddy -c 'Print ITSAppUsesNonExemptEncryption' "$plist") == false ]]
+          [[ $(/usr/libexec/PlistBuddy -c 'Print AlterMeDisplayVersion' "$plist") == "$display_version" ]]
+          printf 'AlterMe version: %s\n' "$display_version" >> "$GITHUB_STEP_SUMMARY"
+      - name: Sign Alert Me app with the existing distribution identity
+        env:
+          CERT_P12: ${{ secrets.IOS_DIST_CERT_P12_BASE64 || secrets.ADHOC_CERT_P12 }}
+          CERT_PASSWORD: ${{ secrets.IOS_DIST_CERT_PASSWORD || secrets.ADHOC_CERT_PASSWORD }}
+          APP_STORE_PROFILE: ${{ secrets.IOS_APPSTORE_PROFILE_BASE64 || secrets.APPSTORE_PROFILE }}
+        run: |
+          set -euo pipefail
+          umask 077
+          work=$(mktemp -d)
+          chain="$work/signing.keychain-db"
+          trap 'security delete-keychain "$chain" >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
+          test -n "$CERT_P12"
+          chain_password=$(openssl rand -hex 32)
+          security create-keychain -p "$chain_password" "$chain"
+          security set-keychain-settings -lut 1800 "$chain"
+          security unlock-keychain -p "$chain_password" "$chain"
+          security list-keychains -d user -s "$chain"
+          printf '%s' "$CERT_P12" | base64 -D > "$work/distribution.p12"
+          security import "$work/distribution.p12" -P "$CERT_PASSWORD" -k "$chain" -T /usr/bin/codesign
+          curl -fsSL https://www.apple.com/certificateauthority/AppleWWDRCAG3.cer -o "$work/AppleWWDR.cer"
+          security import "$work/AppleWWDR.cer" -k "$chain"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$chain_password" "$chain"
+          mkdir "$work/Payload"
+          ditto "$RUNNER_TEMP/AlertMe.xcarchive/Products/Applications/App.app" "$work/Payload/App.app"
+          app="$work/Payload/App.app"
+          bundle=$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")
+          [[ "$bundle" == com.lennywang1331.elertme ]]
+          printf '%s' "$APP_STORE_PROFILE" | base64 -D > "$app/embedded.mobileprovision"
+          security cms -D -i "$app/embedded.mobileprovision" > "$work/profile.plist"
+          security find-identity -v -p codesigning "$chain" > "$work/identities.txt"
+          identity=$(python3 - "$work" <<'PY'
+          import datetime
+          import hashlib
+          import re
+          import plistlib
+          import sys
+          from pathlib import Path
+
+          work = Path(sys.argv[1])
+          profile = plistlib.loads((work / "profile.plist").read_bytes())
+          allowed = profile["Entitlements"]
+          assert allowed["application-identifier"] == "Z7Q6D9UZ85.com.lennywang1331.elertme"
+          assert not allowed["get-task-allow"] and allowed["beta-reports-active"]
+          assert "ProvisionedDevices" not in profile
+          assert profile["ExpirationDate"] > datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
+          fingerprints = {hashlib.sha1(certificate).hexdigest().upper() for certificate in profile["DeveloperCertificates"]}
+          identities = set(re.findall(r"^\s*\d+\) ([A-F0-9]{40}) ", (work / "identities.txt").read_text(), re.M))
+          matching = fingerprints & identities
+          if len(matching) != 1:
+              sys.exit("The App Store profile must match exactly one installed signing identity.")
+          entitlements = dict(allowed)
+          if "keychain-access-groups" in entitlements:
+              entitlements["keychain-access-groups"] = [
+                  group.replace("*", "com.lennywang1331.elertme")
+                  for group in entitlements["keychain-access-groups"]
+              ]
+          (work / "entitlements.plist").write_bytes(plistlib.dumps(entitlements))
+          print(matching.pop())
+          PY
+          )
+          if [[ -d "$app/Frameworks" ]]; then
+            find "$app/Frameworks" -depth \( -name '*.framework' -o -name '*.dylib' \) -print0 |
+              while IFS= read -r -d '' component; do
+                codesign --force --timestamp=none --sign "$identity" --keychain "$chain" "$component"
+              done
+          fi
+          codesign --force --timestamp=none --sign "$identity" --keychain "$chain" \
+            --entitlements "$work/entitlements.plist" "$app"
+          codesign --verify --deep --strict "$app"
+          cd "$work"
+          ditto -c -k --keepParent Payload "$RUNNER_TEMP/AlertMe-TestFlight.ipa"
+      - name: Verify and upload Alert Me build
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          cd "$RUNNER_TEMP"
+          mkdir -p private_keys
+          trap 'rm -rf "$RUNNER_TEMP/private_keys"' EXIT
+          python3 - <<'PY'
+          import base64
+          import os
+          import re
+          from pathlib import Path
+
+          key_id = re.search(r"\b[A-Z0-9]{10}\b", os.environ["ASC_KEY_ID"]).group()
+          issuer = re.search(r"\b[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\b", os.environ["ASC_ISSUER_ID"]).group()
+          key = os.environ["ASC_KEY_P8"].lstrip("\ufeff").strip().replace("\\n", "\n")
+          if "-----BEGIN PRIVATE KEY-----" not in key:
+              key = base64.b64decode(key).decode()
+          key = key.replace("\r\n", "\n")
+          assert key.startswith("-----BEGIN PRIVATE KEY-----")
+          (Path("private_keys") / f"AuthKey_{key_id}.p8").write_text(key.rstrip() + "\n")
+          Path("asc-key-id").write_text(key_id)
+          Path("asc-issuer-id").write_text(issuer)
+          PY
+          api_key=$(cat asc-key-id)
+          issuer=$(cat asc-issuer-id)
+          xcrun altool --upload-app -f AlertMe-TestFlight.ipa --type ios --apiKey "$api_key" --apiIssuer "$issuer"
+  assign:
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Assign this build to the private internal test group
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          node --input-type=module <<'JS'
+          import { sign } from 'node:crypto';
+
+          const buildNumber = process.env.GITHUB_RUN_ID;
+          const keyId = process.env.ASC_KEY_ID.match(/\b[A-Z0-9]{10}\b/)[0];
+          const issuer = process.env.ASC_ISSUER_ID.match(/\b[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\b/)[0];
+          let key = process.env.ASC_KEY_P8.trim().replaceAll('\\n', '\n');
+          if (!key.includes('BEGIN PRIVATE KEY')) key = Buffer.from(key, 'base64').toString();
+          const encode = value => Buffer.from(JSON.stringify(value)).toString('base64url');
+          function auth() {
+            const now = Math.floor(Date.now() / 1000);
+            const input = [encode({ alg: 'ES256', kid: keyId, typ: 'JWT' }),
+              encode({ iss: issuer, iat: now, exp: now + 120, aud: 'appstoreconnect-v1' })].join('.');
+            return input + '.' + sign('sha256', Buffer.from(input), {
+              key, dsaEncoding: 'ieee-p1363',
+            }).toString('base64url');
+          }
+          async function get(path) {
+            const response = await fetch('https://api.appstoreconnect.apple.com/v1/' + path, {
+              headers: { Authorization: 'Bearer ' + auth() },
+              signal: AbortSignal.timeout(15000),
+            });
+            if (!response.ok) throw Error('App Store Connect API returned HTTP ' + response.status);
+            return (await response.json()).data;
+          }
+
+
+
+          const appId = '6841017711';
+          const groupName = 'Alert Me Internal';
+
+          async function write(path, data) {
+            const response = await fetch('https://api.appstoreconnect.apple.com/v1/' + path, {
+              method: 'POST',
+              headers: { Authorization: 'Bearer ' + auth(), 'Content-Type': 'application/json' },
+              body: JSON.stringify({ data }),
+              signal: AbortSignal.timeout(15000),
+            });
+            if (response.status === 204) return;
+            const body = await response.json();
+            if (!response.ok) {
+              throw Error(path.replace(/\/[0-9a-f-]{36}(\/|$)/g, '/:id$1') +
+                ': HTTP ' + response.status + ' ' + (body.errors ?? []).map(error =>
+                  [error.code, error.source?.pointer, error.title].filter(Boolean).join(' ')).join(', '));
+            }
+            return body.data;
+          }
+
+          try {
+            const buildRoute = 'builds?' + new URLSearchParams({
+              'filter[app]': appId, 'filter[version]': buildNumber,
+            });
+            let build;
+            const attempts = 96;
+            for (let attempt = 0; attempt < attempts; attempt++) {
+              [build] = await get(buildRoute);
+              const state = build?.attributes?.processingState;
+              console.log('Apple processing: ' + (state ?? 'WAITING_FOR_APPLE'));
+              if (state === 'VALID') break;
+              if (state === 'FAILED' || state === 'INVALID') throw Error('Apple rejected the uploaded build.');
+              if (attempt + 1 < attempts) await new Promise(resolve => setTimeout(resolve, 15000));
+            }
+            if (build?.attributes?.processingState !== 'VALID') throw Error('Apple has not finished processing the build.');
+            const groups = await get('betaGroups?' + new URLSearchParams({ 'filter[app]': appId }));
+            const group = groups.find(candidate => candidate.attributes.name === groupName);
+            if (!group?.attributes?.isInternalGroup) throw Error('The existing internal test group was not found.');
+            const members = await get('betaGroups/' + group.id + '/betaTesters?limit=200');
+            if (members.length !== 1) {
+              throw Error('Could not verify the existing internal tester.');
+            }
+            if (!group.attributes.hasAccessToAllBuilds) {
+              const builds = await get('betaGroups/' + group.id + '/builds?limit=200');
+              if (!builds.some(entry => entry.id === build.id)) {
+                for (let attempt = 0; ; attempt++) {
+                  try {
+                    await write('betaGroups/' + group.id + '/relationships/builds', [{ type: 'builds', id: build.id }]);
+                    break;
+                  } catch (error) {
+                    if (!error.message.includes('HTTP 404 NOT_FOUND') || attempt >= 10) throw error;
+                    console.log('Apple has processed the build, but TestFlight distribution has not caught up.');
+                    await new Promise(resolve => setTimeout(resolve, 15000));
+                  }
+                }
+              }
+            }
+            const builds = await get('betaGroups/' + group.id + '/builds?limit=200');
+            if (!builds.some(entry => entry.id === build.id)) throw Error('Build assignment could not be verified.');
+            const detail = await get('builds/' + build.id + '/buildBetaDetail');
+            console.log('TestFlight internal state: ' + detail.attributes.internalBuildState);
+            if (!['IN_BETA_TESTING', 'READY_FOR_BETA_TESTING'].includes(detail.attributes.internalBuildState)) {
+              throw Error('The build is assigned, but Apple has not enabled internal testing.');
+            }
+            console.log('Verified Alert Me build ' + buildNumber + ' assigned to the account holder. Tester state: ' +
+              (members[0].attributes.state ?? 'unknown'));
+          } catch (error) {
+            console.log(error.message);
+            process.exit(1);
+          }
+          JS
