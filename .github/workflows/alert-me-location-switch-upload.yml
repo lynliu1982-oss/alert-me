@@ -1,4 +1,4 @@
-name: Upload Alert Me homepage fix to internal TestFlight
+name: Upload Alert Me language and theme update to internal TestFlight
 on:
   push:
     branches: [codex/alert-me-location-switch-release]
@@ -71,8 +71,8 @@ jobs:
           ditto -x -k AlertMe-TestFlight.ipa verified-app
           app=verified-app/Payload/App.app
           [[ $(/usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" "$app/Info.plist") == com.lennywang1331.elertme ]]
-          [[ $(/usr/libexec/PlistBuddy -c "Print CFBundleVersion" "$app/Info.plist") == 47311204809 ]]
-          [[ $(/usr/libexec/PlistBuddy -c "Print AlterMeDisplayVersion" "$app/Info.plist") == v20261204-1756 ]]
+          [[ $(/usr/libexec/PlistBuddy -c "Print CFBundleVersion" "$app/Info.plist") == 47317787416 ]]
+          [[ $(/usr/libexec/PlistBuddy -c "Print AlterMeDisplayVersion" "$app/Info.plist") == v20261204-1838 ]]
           grep -Fq 'getLocationAuthorization' "$app/public/index.html"
           grep -Fq 'syncCalendar(false, item)' "$app/public/index.html"
           codesign --verify --deep --strict "$app"
@@ -92,7 +92,7 @@ jobs:
           node --input-type=module <<'JS'
           import { sign } from 'node:crypto';
 
-          const buildNumber = "47311204809";
+          const buildNumber = "47317787416";
           const keyId = process.env.ASC_KEY_ID.match(/\b[A-Z0-9]{10}\b/)[0];
           const issuer = process.env.ASC_ISSUER_ID.match(/\b[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\b/)[0];
           let key = process.env.ASC_KEY_P8.trim().replaceAll('\\n', '\n');
