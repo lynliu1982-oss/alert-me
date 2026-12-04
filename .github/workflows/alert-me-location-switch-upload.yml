@@ -1,4 +1,4 @@
-name: Upload Alert Me Warm Mallet update to external TestFlight
+name: Upload Alert Me Multiple Reminder Times update to external TestFlight
 on:
   push:
     branches: [codex/alert-me-location-switch-release]
@@ -71,11 +71,13 @@ jobs:
           ditto -x -k AlertMe-TestFlight.ipa verified-app
           app=verified-app/Payload/App.app
           [[ $(/usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" "$app/Info.plist") == com.lennywang1331.elertme ]]
-          [[ $(/usr/libexec/PlistBuddy -c "Print CFBundleVersion" "$app/Info.plist") == 47332425544 ]]
-          [[ $(/usr/libexec/PlistBuddy -c "Print AlterMeDisplayVersion" "$app/Info.plist") == v20261204-2014 ]]
+          [[ $(/usr/libexec/PlistBuddy -c "Print CFBundleVersion" "$app/Info.plist") == 47349041667 ]]
+          [[ $(/usr/libexec/PlistBuddy -c "Print AlterMeDisplayVersion" "$app/Info.plist") == v20261204-2203 ]]
           grep -Fq 'getLocationAuthorization' "$app/public/index.html"
           grep -Fq 'syncCalendar(false, item)' "$app/public/index.html"
           [[ $(shasum -a 256 "$app/WarmMallet15s.caf" | cut -d ' ' -f 1) == 84875dcccbc212fb9ee20e1fab700227f1537ab95af2443450aff64f2cc318de ]]
+          grep -Fq 'function draftTimeList(' "$app/public/index.html"
+          grep -Fq 'function renderReminderGroup(' "$app/public/index.html"
           codesign --verify --deep --strict "$app"
           issuer=$(cat asc-issuer-id)
           xcrun altool --upload-app -f AlertMe-TestFlight.ipa --type ios --apiKey "$api_key" --apiIssuer "$issuer"
@@ -123,7 +125,7 @@ jobs:
           }
 
           const app = '6841017711';
-          const version = '47332425544';
+          const version = '47349041667';
           const groups = await api('betaGroups?' + new URLSearchParams({'filter[app]':app}));
           const group = groups.find(g => g.attributes.name === '测试' && g.attributes.isInternalGroup === false);
           if (!group) throw Error('The external TestFlight group 测试 could not be found.');
@@ -160,7 +162,7 @@ jobs:
           } else if (state.externalBuildState === 'READY_FOR_BETA_SUBMISSION') {
             const localizations = await api(buildPath + '/betaBuildLocalizations');
             const english = localizations.find(x => x.attributes.locale === 'en-US');
-            const whatsNew = 'Try the new 15-second Warm Mallet default alarm. With Alert Me allowed to schedule alarms, set one for a minute from now, lock your iPhone, and check how it sounds. You can also check an alarm created in the previous build after opening the updated app.';
+            const whatsNew = 'Try adding several times for one reminder. Enter “Remind me to take medicine every day at 8 am, noon and 5 pm”. Open the grouped card, then change or remove one time. Check that a separate task from the same message appears in its own card.';
             if (!english) {
               await api('betaBuildLocalizations','POST',{type:'betaBuildLocalizations',attributes:{locale:'en-US',whatsNew},relationships:{build:{data:{type:'builds',id:build.id}}}});
             } else if (!english.attributes.whatsNew?.trim()) {
