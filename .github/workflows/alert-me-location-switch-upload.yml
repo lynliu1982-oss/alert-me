@@ -1,0 +1,169 @@
+name: Upload Alert Me location switch fix to internal TestFlight
+on:
+  push:
+    branches: [codex/alert-me-location-switch-release]
+    paths: ['alert-me-release/location-switch-signed.txt']
+permissions:
+  contents: read
+jobs:
+  release:
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify and upload Alert Me build
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          cd "$RUNNER_TEMP"
+          mkdir -p private_keys
+          trap 'rm -rf "$RUNNER_TEMP/private_keys"' EXIT
+          python3 - <<'PY'
+          import base64
+          import os
+          import re
+          from pathlib import Path
+
+          key_id = re.search(r"\b[A-Z0-9]{10}\b", os.environ["ASC_KEY_ID"]).group()
+          issuer = re.search(r"\b[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\b", os.environ["ASC_ISSUER_ID"]).group()
+          key = os.environ["ASC_KEY_P8"].lstrip("\ufeff").strip().replace("\\n", "\n")
+          if "-----BEGIN PRIVATE KEY-----" not in key:
+              key = base64.b64decode(key).decode()
+          key = key.replace("\r\n", "\n")
+          assert key.startswith("-----BEGIN PRIVATE KEY-----")
+          (Path("private_keys") / f"AuthKey_{key_id}.p8").write_text(key.rstrip() + "\n")
+          Path("asc-key-id").write_text(key_id)
+          Path("asc-issuer-id").write_text(issuer)
+          PY
+          api_key=$(cat asc-key-id)
+          openssl_bin="$(brew --prefix openssl@3)/bin/openssl"
+          read -r transfer_url < "$GITHUB_WORKSPACE/alert-me-release/location-switch-signed.txt"
+          [[ "$transfer_url" == https://*.oaiusercontent.com/files/* ]]
+          curl --fail --silent --location --max-time 45 "$transfer_url" --output signed.zip
+          unzip -p signed.zip AlertMe-signed.cms > signed.cms
+          "$openssl_bin" cms -decrypt -binary -inform DER -in signed.cms \
+            -inkey "private_keys/AuthKey_${api_key}.p8" -out AlertMe-TestFlight.ipa
+          mkdir verified-app
+          ditto -x -k AlertMe-TestFlight.ipa verified-app
+          app=verified-app/Payload/App.app
+          [[ $(/usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" "$app/Info.plist") == com.lennywang1331.elertme ]]
+          [[ $(/usr/libexec/PlistBuddy -c "Print CFBundleVersion" "$app/Info.plist") == 47273023852 ]]
+          [[ $(/usr/libexec/PlistBuddy -c "Print AlterMeDisplayVersion" "$app/Info.plist") == v20261204-1319 ]]
+          grep -Fq 'getLocationAuthorization' "$app/public/index.html"
+          codesign --verify --deep --strict "$app"
+          issuer=$(cat asc-issuer-id)
+          xcrun altool --upload-app -f AlertMe-TestFlight.ipa --type ios --apiKey "$api_key" --apiIssuer "$issuer"
+  assign:
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Assign this build to the private internal test group
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          node --input-type=module <<'JS'
+          import { sign } from 'node:crypto';
+
+          const buildNumber = "47273023852";
+          const keyId = process.env.ASC_KEY_ID.match(/\b[A-Z0-9]{10}\b/)[0];
+          const issuer = process.env.ASC_ISSUER_ID.match(/\b[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\b/)[0];
+          let key = process.env.ASC_KEY_P8.trim().replaceAll('\\n', '\n');
+          if (!key.includes('BEGIN PRIVATE KEY')) key = Buffer.from(key, 'base64').toString();
+          const encode = value => Buffer.from(JSON.stringify(value)).toString('base64url');
+          function auth() {
+            const now = Math.floor(Date.now() / 1000);
+            const input = [encode({ alg: 'ES256', kid: keyId, typ: 'JWT' }),
+              encode({ iss: issuer, iat: now, exp: now + 120, aud: 'appstoreconnect-v1' })].join('.');
+            return input + '.' + sign('sha256', Buffer.from(input), {
+              key, dsaEncoding: 'ieee-p1363',
+            }).toString('base64url');
+          }
+          async function get(path) {
+            const response = await fetch('https://api.appstoreconnect.apple.com/v1/' + path, {
+              headers: { Authorization: 'Bearer ' + auth() },
+              signal: AbortSignal.timeout(15000),
+            });
+            if (!response.ok) throw Error('App Store Connect API returned HTTP ' + response.status);
+            return (await response.json()).data;
+          }
+
+
+
+          const appId = '6841017711';
+          const groupName = 'Alert Me Internal';
+
+          async function write(path, data) {
+            const response = await fetch('https://api.appstoreconnect.apple.com/v1/' + path, {
+              method: 'POST',
+              headers: { Authorization: 'Bearer ' + auth(), 'Content-Type': 'application/json' },
+              body: JSON.stringify({ data }),
+              signal: AbortSignal.timeout(15000),
+            });
+            if (response.status === 204) return;
+            const body = await response.json();
+            if (!response.ok) {
+              throw Error(path.replace(/\/[0-9a-f-]{36}(\/|$)/g, '/:id$1') +
+                ': HTTP ' + response.status + ' ' + (body.errors ?? []).map(error =>
+                  [error.code, error.source?.pointer, error.title].filter(Boolean).join(' ')).join(', '));
+            }
+            return body.data;
+          }
+
+          try {
+            const buildRoute = 'builds?' + new URLSearchParams({
+              'filter[app]': appId, 'filter[version]': buildNumber,
+            });
+            let build;
+            const attempts = 96;
+            for (let attempt = 0; attempt < attempts; attempt++) {
+              [build] = await get(buildRoute);
+              const state = build?.attributes?.processingState;
+              console.log('Apple processing: ' + (state ?? 'WAITING_FOR_APPLE'));
+              if (state === 'VALID') break;
+              if (state === 'FAILED' || state === 'INVALID') throw Error('Apple rejected the uploaded build.');
+              if (attempt + 1 < attempts) await new Promise(resolve => setTimeout(resolve, 15000));
+            }
+            if (build?.attributes?.processingState !== 'VALID') throw Error('Apple has not finished processing the build.');
+            const groups = await get('betaGroups?' + new URLSearchParams({ 'filter[app]': appId }));
+            const group = groups.find(candidate => candidate.attributes.name === groupName);
+            if (!group?.attributes?.isInternalGroup) throw Error('The existing internal test group was not found.');
+            const members = await get('betaGroups/' + group.id + '/betaTesters?limit=200');
+            if (members.length !== 1) {
+              throw Error('Could not verify the existing internal tester.');
+            }
+            if (!group.attributes.hasAccessToAllBuilds) {
+              const builds = await get('betaGroups/' + group.id + '/builds?limit=200');
+              if (!builds.some(entry => entry.id === build.id)) {
+                for (let attempt = 0; ; attempt++) {
+                  try {
+                    await write('betaGroups/' + group.id + '/relationships/builds', [{ type: 'builds', id: build.id }]);
+                    break;
+                  } catch (error) {
+                    if (!error.message.includes('HTTP 404 NOT_FOUND') || attempt >= 10) throw error;
+                    console.log('Apple has processed the build, but TestFlight distribution has not caught up.');
+                    await new Promise(resolve => setTimeout(resolve, 15000));
+                  }
+                }
+              }
+            }
+            const builds = await get('betaGroups/' + group.id + '/builds?limit=200');
+            if (!builds.some(entry => entry.id === build.id)) throw Error('Build assignment could not be verified.');
+            const detail = await get('builds/' + build.id + '/buildBetaDetail');
+            console.log('TestFlight internal state: ' + detail.attributes.internalBuildState);
+            if (!['IN_BETA_TESTING', 'READY_FOR_BETA_TESTING'].includes(detail.attributes.internalBuildState)) {
+              throw Error('The build is assigned, but Apple has not enabled internal testing.');
+            }
+            console.log('Verified Alert Me build ' + buildNumber + ' assigned to Alert Me Internal. Tester state: ' +
+              (members[0].attributes.state ?? 'unknown'));
+          } catch (error) {
+            console.log(error.message);
+            process.exit(1);
+          }
+          JS
