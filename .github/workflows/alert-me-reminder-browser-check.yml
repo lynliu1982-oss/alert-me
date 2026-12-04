@@ -1,0 +1,85 @@
+name: Check multiple reminder times in browser
+on:
+  push:
+    branches: [codex/alert-me-weather-testflight]
+    paths: ['提醒首页-demo.html', '.github/workflows/alert-me-reminder-browser-check.yml']
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Chromium test tools
+        run: |
+          npm install --prefix "$RUNNER_TEMP/reminder-browser" playwright
+          "$RUNNER_TEMP/reminder-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Create and edit multiple times through the app homepage
+        run: |
+          cd "$GITHUB_WORKSPACE"
+          NODE_PATH="$RUNNER_TEMP/reminder-browser/node_modules" node <<'JS'
+          const pw = require('playwright');
+          const assert = require('node:assert/strict');
+          const http = require('node:http');
+          const fs = require('node:fs');
+
+          (async () => {
+            const html = fs.readFileSync('提醒首页-demo.html');
+            const server = http.createServer((req, res) => {
+              res.setHeader('content-type', 'text/html; charset=utf-8');
+              res.end(html);
+            });
+            await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+            let browser;
+            try {
+              browser = await pw.chromium.launch();
+              const page = await browser.newPage({viewport:{width:390,height:844},locale:'zh-CN'});
+              page.setDefaultTimeout(6000);
+              const errors = [];
+              page.on('pageerror', error => errors.push(error.message));
+              await page.addInitScript(() => {
+                localStorage.setItem("alterme-language-v1", "zh-CN");
+                localStorage.setItem("alterme-onboarding-v1", "1");
+                if (!localStorage.getItem("shiji-home-demo-v1")) localStorage.setItem("shiji-home-demo-v1", "[]");
+              });
+              await page.goto('http://127.0.0.1:' + server.address().port);
+              await page.locator('#manual-add').click();
+              const editor = page.locator('#editor');
+              await editor.locator('[name=title]').fill('吃药');
+              await editor.locator('[name=time]').fill('08:00');
+              await editor.locator('[name=alertTime]').fill('08:00');
+              await editor.locator('[name=repeat]').selectOption('day');
+              await editor.locator('#add-reminder-time').click();
+              await editor.locator('#additional-times input').nth(0).fill('12:00');
+              await editor.locator('#add-reminder-time').click();
+              await editor.locator('#additional-times input').nth(1).fill('17:00');
+              await editor.locator('button.save').click();
+              const group = page.locator('.reminder-group', {hasText:'吃药'});
+              await group.locator('.group-summary').waitFor();
+              assert.match(await group.locator('.group-summary').innerText(), /08:00.*12:00.*17:00/);
+              await group.locator('.group-header').click();
+              await group.getByRole('button', {name:'12:00',exact:true}).click();
+              await page.locator('#slot-dialog input').fill('12:30');
+              await page.locator('#slot-dialog .save').click();
+              assert.deepEqual(await group.locator('.group-time').allTextContents(), ['08:00','12:30','17:00']);
+              await page.reload();
+              await group.locator('.group-summary').waitFor();
+              assert.match(await group.locator('.group-summary').innerText(), /08:00.*12:30.*17:00/);
+              await page.locator('#phrase').fill('每天8点12点17点提醒我浇花；每天下午2点开会');
+              await page.locator('#composer button[type=submit]').click();
+              const plant = page.locator('.reminder-group', {hasText:'浇花'});
+              await plant.locator('.group-summary').waitFor();
+              assert.match(await plant.locator('.group-summary').innerText(), /08:00.*12:00.*17:00/);
+              await page.locator('.reminder-row', {hasText:'开会'}).waitFor();
+              assert.deepEqual(errors, []);
+              console.log('Browser passed: manual multi-time creation, one-time edit, reload, combined language input and separate task.');
+            } finally {
+              if (browser) await browser.close();
+              server.close();
+            }
+          })().catch(error => { console.error(error); process.exitCode = 1; });
+          JS
