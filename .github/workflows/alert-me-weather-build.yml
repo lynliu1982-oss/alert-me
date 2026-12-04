@@ -2,7 +2,10 @@ name: Build Alert Me with Apple Weather
 on:
   push:
     branches: [codex/alert-me-weather-testflight]
-    paths: [.github/workflows/alert-me-weather-build.yml]
+    paths:
+      - .github/workflows/alert-me-weather-build.yml
+      - ios/App/**
+      - 提醒首页-demo.html
 permissions:
   contents: read
 jobs:
@@ -37,79 +40,5 @@ jobs:
         with:
           name: alert-me-weather-unsigned
           path: ${{ runner.temp }}/AlertMe-weather-app.zip
-          if-no-files-found: error
-          retention-days: 1
-  profile:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - name: Create App Store profile with existing distribution certificate
-        env:
-          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
-          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
-        run: |
-          set -euo pipefail
-          umask 077
-          node --input-type=module <<'JS'
-          import { createHash, sign } from 'node:crypto';
-          import { writeFileSync } from 'node:fs';
-
-          const keyId = process.env.ASC_KEY_ID.match(/\b[A-Z0-9]{10}\b/)[0];
-          const issuer = process.env.ASC_ISSUER_ID.match(/\b[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\b/)[0];
-          let key = process.env.ASC_KEY_P8.trim().replaceAll('\\n', '\n');
-          if (!key.includes('BEGIN PRIVATE KEY')) key = Buffer.from(key, 'base64').toString();
-          const encode = value => Buffer.from(JSON.stringify(value)).toString('base64url');
-          async function call(path, body) {
-            const time = Math.floor(Date.now() / 1000);
-            const input = [encode({ alg: 'ES256', kid: keyId, typ: 'JWT' }),
-              encode({ iss: issuer, iat: time, exp: time + 120, aud: 'appstoreconnect-v1' })].join('.');
-            const token = input + '.' + sign('sha256', Buffer.from(input), {
-              key, dsaEncoding: 'ieee-p1363',
-            }).toString('base64url');
-            const response = await fetch('https://api.appstoreconnect.apple.com/v1/' + path, {
-              method: body ? 'POST' : 'GET',
-              headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-              body: body && JSON.stringify(body),
-              signal: AbortSignal.timeout(15000),
-            });
-            const result = await response.json();
-            if (!response.ok) throw Error('Apple ' + response.status + ': ' +
-              (result.errors ?? []).map(error => error.code + ' ' + error.title).join(', '));
-            return result.data;
-          }
-          const bundle = await call('bundleIds/3R4LWS3F6M');
-          if (bundle.attributes.identifier !== 'com.lennywang1331.elertme') throw Error('Unexpected bundle ID');
-          const certificates = await call('certificates?limit=200');
-          const cert = certificates.find(({ attributes }) => attributes.certificateContent &&
-            createHash('sha256').update(Buffer.from(attributes.certificateContent, 'base64')).digest('hex') === '56a21da57529a8cf27dcc6e7d74922ccaf85029e38827815ae52332448145a55');
-          if (!cert) throw Error('Existing distribution certificate was not found');
-          const profile = await call('profiles', { data: {
-            type: 'profiles',
-            attributes: { profileType: 'IOS_APP_STORE', name: 'Alert Me WeatherKit ' + process.env.GITHUB_RUN_ID },
-            relationships: {
-              bundleId: { data: { type: 'bundleIds', id: bundle.id } },
-              certificates: { data: [{ type: 'certificates', id: cert.id }] },
-            },
-          } });
-          if (profile.attributes.profileState !== 'ACTIVE') throw Error('Apple returned an inactive profile');
-          writeFileSync(process.env.RUNNER_TEMP + '/AlertMe-Weather.mobileprovision',
-            Buffer.from(profile.attributes.profileContent, 'base64'), { mode: 0o600 });
-          JS
-          openssl cms -verify -inform DER -in "$RUNNER_TEMP/AlertMe-Weather.mobileprovision" \
-            -noverify -out "$RUNNER_TEMP/profile.plist"
-          python3 - <<'PY'
-          import os, plistlib
-          with open(os.path.join(os.environ["RUNNER_TEMP"], "profile.plist"), "rb") as f:
-              p = plistlib.load(f)
-          assert p["Entitlements"]["application-identifier"].endswith(".com.lennywang1331.elertme")
-          assert p["Entitlements"]["com.apple.developer.weatherkit"] is True
-          assert not p.get("ProvisionedDevices") and not p.get("ProvisionsAllDevices")
-          print("Verified App Store profile and WeatherKit entitlement")
-          PY
-      - uses: actions/upload-artifact@v4
-        with:
-          name: alert-me-weather-profile
-          path: ${{ runner.temp }}/AlertMe-Weather.mobileprovision
           if-no-files-found: error
           retention-days: 1

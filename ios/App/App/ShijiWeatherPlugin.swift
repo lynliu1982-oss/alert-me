@@ -7,7 +7,7 @@ import WeatherKit
 class ShijiWeatherPlugin: CAPPlugin, CAPBridgedPlugin {
     let identifier = "ShijiWeatherPlugin"
     let jsName = "ShijiWeather"
-    let pluginMethods = [
+    let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "getCurrent", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "openSettings", returnType: CAPPluginReturnPromise)
     ]
