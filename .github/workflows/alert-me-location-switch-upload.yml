@@ -6,11 +6,33 @@ on:
 permissions:
   contents: read
 jobs:
+  fetch-package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch the encrypted package
+        run: |
+          set -euo pipefail
+          read -r transfer_url < "alert-me-release/location-switch-signed.txt"
+          [[ "$transfer_url" == https://*.oaiusercontent.com/files/* ]]
+          curl --fail --silent --location --max-time 45 "$transfer_url" --output "signed.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: queued-encrypted-package
+          path: signed.zip
+          if-no-files-found: error
+          retention-days: 1
   release:
+    needs: fetch-package
     runs-on: macos-26
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: queued-encrypted-package
+          path: ${{ runner.temp }}/transferred-package
       - name: Verify and upload Alert Me build
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
@@ -41,9 +63,7 @@ jobs:
           PY
           api_key=$(cat asc-key-id)
           openssl_bin="$(brew --prefix openssl@3)/bin/openssl"
-          read -r transfer_url < "$GITHUB_WORKSPACE/alert-me-release/location-switch-signed.txt"
-          [[ "$transfer_url" == https://*.oaiusercontent.com/files/* ]]
-          curl --fail --silent --location --max-time 45 "$transfer_url" --output signed.zip
+          cp "$RUNNER_TEMP/transferred-package/signed.zip" signed.zip
           unzip -p signed.zip AlertMe-signed.cms > signed.cms
           "$openssl_bin" cms -decrypt -binary -inform DER -in signed.cms \
             -inkey "private_keys/AuthKey_${api_key}.p8" -out AlertMe-TestFlight.ipa
