@@ -1,0 +1,97 @@
+name: Distribute latest Alert Me build to external TestFlight group
+on:
+  push:
+    branches: [codex/alert-me-location-switch-release]
+    paths: ['.github/workflows/alert-me-external-testing.yml']
+permissions:
+  contents: read
+jobs:
+  external-testing:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Add the verified build and submit for TestFlight review when needed
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          node --input-type=module <<'JS'
+          import { sign } from 'node:crypto';
+
+          const buildNumber = "47317787416";
+          const keyId = process.env.ASC_KEY_ID.match(/\b[A-Z0-9]{10}\b/)[0];
+          const issuer = process.env.ASC_ISSUER_ID.match(/\b[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\b/)[0];
+          let key = process.env.ASC_KEY_P8.trim().replaceAll('\\n', '\n');
+          if (!key.includes('BEGIN PRIVATE KEY')) key = Buffer.from(key, 'base64').toString();
+          const encode = value => Buffer.from(JSON.stringify(value)).toString('base64url');
+          function auth() {
+            const now = Math.floor(Date.now() / 1000);
+            const input = [encode({ alg: 'ES256', kid: keyId, typ: 'JWT' }),
+              encode({ iss: issuer, iat: now, exp: now + 120, aud: 'appstoreconnect-v1' })].join('.');
+            return input + '.' + sign('sha256', Buffer.from(input), {
+              key, dsaEncoding: 'ieee-p1363',
+            }).toString('base64url');
+          }
+
+          async function api(path, method = 'GET', data) {
+            const response = await fetch('https://api.appstoreconnect.apple.com/v1/' + path, {
+              method, headers:{Authorization:'Bearer ' + auth(), 'Content-Type':'application/json'},
+              body: data === undefined ? undefined : JSON.stringify({data}),
+              signal:AbortSignal.timeout(15000)
+            });
+            if (response.status === 204) return null;
+            const body = await response.json();
+            if (!response.ok) {
+              const errors = (body.errors || []).map(e => [e.code, e.title, e.detail].filter(Boolean).join(': '));
+              throw Error(method + ' ' + path.split('/')[0] + ' returned ' + response.status + ' ' + errors.join(' | '));
+            }
+            return body.data;
+          }
+
+          const app = '6841017711';
+          const version = '47317787416';
+          const [groups, builds] = await Promise.all([
+            api('betaGroups?' + new URLSearchParams({'filter[app]':app})),
+            api('builds?' + new URLSearchParams({'filter[app]':app,'filter[version]':version}))
+          ]);
+          const group = groups.find(g => g.attributes.name === '测试' && g.attributes.isInternalGroup === false);
+          const build = builds.find(b => b.attributes.version === version);
+          if (!group || !build || build.attributes.expired || build.attributes.processingState !== 'VALID') {
+            throw Error('Could not verify the requested group and exact processed build.');
+          }
+          if (build.attributes.buildAudienceType === 'INTERNAL_ONLY') throw Error('Apple marked this build Internal Only.');
+          const groupPath = 'betaGroups/' + group.id;
+          const buildPath = 'builds/' + build.id;
+          const members = await api(groupPath + '/betaTesters?limit=200');
+          if (members.length !== 2) throw Error('External group does not match the group in the screenshot.');
+          const hasBuild = async () => (await api(groupPath + '/builds?limit=200')).some(b => b.id === build.id);
+          if (!await hasBuild()) await api(groupPath + '/relationships/builds','POST',[{type:'builds',id:build.id}]);
+          if (!await hasBuild()) throw Error('Could not verify external group membership for this build.');
+          console.log('EXTERNAL_GROUP_ATTACHED ' + JSON.stringify({version, group:group.attributes.name, testers:members.length}));
+
+          const detail = async () => (await api(buildPath + '/buildBetaDetail')).attributes;
+          const state = await detail();
+          console.log('EXTERNAL_STATE_BEFORE ' + state.externalBuildState);
+          const pending = ['WAITING_FOR_BETA_REVIEW','IN_BETA_REVIEW'];
+          const ready = ['IN_BETA_TESTING','READY_FOR_BETA_TESTING'];
+          if (pending.includes(state.externalBuildState) || ready.includes(state.externalBuildState)) {
+            console.log('EXTERNAL_STATE_AFTER ' + state.externalBuildState);
+          } else if (state.externalBuildState === 'READY_FOR_BETA_SUBMISSION') {
+            const localizations = await api(buildPath + '/betaBuildLocalizations');
+            const english = localizations.find(x => x.attributes.locale === 'en-US');
+            const whatsNew = 'Check the eight language options in Settings and the updated color gradients in all four themes. Try adding and deleting a reminder and check how its Calendar event and alarm are updated.';
+            if (!english) {
+              await api('betaBuildLocalizations','POST',{type:'betaBuildLocalizations',attributes:{locale:'en-US',whatsNew},relationships:{build:{data:{type:'builds',id:build.id}}}});
+            } else if (!english.attributes.whatsNew?.trim()) {
+              await api('betaBuildLocalizations/' + english.id,'PATCH',{type:'betaBuildLocalizations',id:english.id,attributes:{whatsNew}});
+            }
+            const submission = await api('betaAppReviewSubmissions','POST',{
+              type:'betaAppReviewSubmissions',relationships:{build:{data:{type:'builds',id:build.id}}}
+            });
+            console.log('BETA_REVIEW_SUBMITTED ' + (submission?.attributes?.betaReviewState || 'accepted'));
+            console.log('EXTERNAL_STATE_AFTER ' + (await detail()).externalBuildState);
+          } else {
+            throw Error('Apple requires further action before external distribution: ' + state.externalBuildState);
+          }
+          JS
