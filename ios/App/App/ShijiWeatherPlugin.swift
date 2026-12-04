@@ -8,11 +8,22 @@ class ShijiWeatherPlugin: CAPPlugin, CAPBridgedPlugin {
     let identifier = "ShijiWeatherPlugin"
     let jsName = "ShijiWeather"
     let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "getLocationAuthorization", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "getCurrent", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "openSettings", returnType: CAPPluginReturnPromise)
     ]
 
     @MainActor private lazy var location = WeatherLocation()
+
+    @objc func getLocationAuthorization(_ call: CAPPluginCall) {
+        Task { @MainActor in
+            guard #available(iOS 16.0, *) else {
+                call.resolve(["state": "unsupported"])
+                return
+            }
+            call.resolve(["state": location.authorizationState])
+        }
+    }
 
     @objc func getCurrent(_ call: CAPPluginCall) {
         let requestPermission = call.getBool("requestPermission") ?? false
@@ -23,7 +34,8 @@ class ShijiWeatherPlugin: CAPPlugin, CAPBridgedPlugin {
             }
 
             guard let position = await location.position(requestPermission: requestPermission) else {
-                call.resolve(["state": location.state])
+                let state = location.authorizationState
+                call.resolve(["state": state == "authorized" ? "unavailable" : state])
                 return
             }
 
@@ -81,11 +93,12 @@ private final class WeatherLocation: NSObject, @preconcurrency CLLocationManager
         manager.delegate = self
     }
 
-    var state: String {
+    var authorizationState: String {
         switch manager.authorizationStatus {
         case .notDetermined: return "permissionRequired"
         case .denied, .restricted: return "denied"
-        default: return "unavailable"
+        case .authorizedAlways, .authorizedWhenInUse: return "authorized"
+        @unknown default: return "unavailable"
         }
     }
 

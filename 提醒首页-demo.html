@@ -591,7 +591,7 @@
   const weatherSetting = document.querySelector("#weather-setting");
   const weatherKey = "alterme-weather-visible-v1";
   weatherSetting.disabled = !weather;
-  weatherSetting.checked = Boolean(weather) && localStorage.getItem(weatherKey) !== "off";
+  weatherSetting.checked = false;
   document.querySelector("#weather-build-status").hidden = Boolean(weather);
   const weatherButton = document.querySelector("#weather-button");
   const currentWeather = document.querySelector("#current-weather");
@@ -602,13 +602,37 @@
   const weatherRefreshInterval = 15 * 60 * 1000;
   let weatherState;
   let weatherBusy = false;
-  let offerWeatherPermission = false;
+  let weatherAuthorization;
   const weatherPermission = document.querySelector("#weather-permission");
   const weatherPermissionAllow = document.querySelector("#weather-permission-allow");
   let lastWeatherAttempt = 0;
 
+  function updateWeatherSwitch(state) {
+    if (weatherAuthorization !== state) lastWeatherAttempt = 0;
+    weatherAuthorization = state;
+    const wantsWeather = localStorage.getItem(weatherKey) !== "off";
+    weatherSetting.checked = state === "authorized" && wantsWeather;
+    if (weatherSetting.checked) return;
+    currentWeather.hidden = weatherCredit.hidden = true;
+    weatherButton.hidden = !(wantsWeather && (state === "denied" || state === "permissionRequired"));
+    weatherButton.removeAttribute("aria-label");
+    weatherButton.textContent = tr(state === "denied" ? "Enable location for live weather" : "Enable Location");
+    if (state === "denied") {
+      weatherButton.setAttribute("aria-label", tr("Enable location for live weather. Opens Settings."));
+    }
+  }
+
+  async function syncWeatherAuthorization() {
+    try {
+      const { state } = await weather.getLocationAuthorization();
+      updateWeatherSwitch(state);
+    } catch {
+      updateWeatherSwitch("unavailable");
+    }
+  }
+
   async function refreshWeather(requestPermission = false) {
-    if (!weather || !weatherSetting.checked || weatherBusy || document.visibilityState !== "visible") return;
+    if ((!requestPermission && !weatherSetting.checked) || weatherBusy || document.visibilityState !== "visible") return;
     if (!requestPermission && Date.now() - lastWeatherAttempt < weatherRefreshInterval) return;
     weatherBusy = true;
     weatherButton.disabled = true;
@@ -624,16 +648,13 @@
       lastWeatherAttempt = Date.now();
     }
 
+    if (requestPermission) await syncWeatherAuthorization();
+    if (result.state === "denied" || result.state === "permissionRequired") {
+      updateWeatherSwitch(result.state);
+      return;
+    }
     if (!weatherSetting.checked) return;
     weatherState = result.state;
-    if (offerWeatherPermission) {
-      offerWeatherPermission = false;
-      if ((weatherState === "denied" || weatherState === "permissionRequired") && !weatherPermission.open) {
-        weatherPermission.returnValue = "";
-        weatherPermissionAllow.textContent = tr(weatherState === "denied" ? "Open Settings for Weather" : "Enable Location");
-        weatherPermission.showModal();
-      }
-    }
     currentWeather.hidden = weatherState !== "ready";
     weatherCredit.hidden = currentWeather.hidden;
     weatherButton.hidden = weatherState === "ready" || weatherState === "unsupported";
@@ -649,16 +670,12 @@
       return;
     }
 
-    if (weatherState === "denied") {
-      weatherButton.textContent = tr("Enable location for live weather");
-      weatherButton.setAttribute("aria-label", tr("Enable location for live weather. Opens Settings."));
-    } else {
-      weatherButton.textContent = tr(weatherState === "permissionRequired" ? "Enable Location" : "Retry Weather");
-    }
+    weatherButton.textContent = tr("Retry Weather");
   }
 
   function enableWeatherLocation() {
-    if (weatherState === "denied") {
+    localStorage.setItem(weatherKey, "on");
+    if (weatherAuthorization === "denied") {
       lastWeatherAttempt = 0;
       void weather.openSettings().catch(() => {});
     } else {
@@ -666,21 +683,50 @@
     }
   }
 
+  async function syncWeatherOnReturn() {
+    await syncWeatherAuthorization();
+    void refreshWeather();
+  }
+
   if (weather) {
     weatherPermission.addEventListener("close", () => {
-      if (weatherPermission.returnValue === "allow" && weatherSetting.checked) enableWeatherLocation();
+      if (weatherPermission.returnValue === "allow") enableWeatherLocation();
     });
-    weatherSetting.addEventListener("change", () => {
-      localStorage.setItem(weatherKey, weatherSetting.checked ? "on" : "off");
-      weatherButton.hidden = currentWeather.hidden = weatherCredit.hidden = true;
-      lastWeatherAttempt = 0;
-      offerWeatherPermission = weatherSetting.checked;
-      if (weatherSetting.checked) void refreshWeather();
+    weatherSetting.addEventListener("change", async () => {
+      if (!weatherSetting.checked) {
+        localStorage.setItem(weatherKey, "off");
+        updateWeatherSwitch(weatherAuthorization);
+        return;
+      }
+      if (weatherAuthorization !== "authorized") {
+        weatherSetting.checked = false;
+        await syncWeatherAuthorization();
+      }
+      if (weatherAuthorization === "authorized") {
+        localStorage.setItem(weatherKey, "on");
+        updateWeatherSwitch(weatherAuthorization);
+        lastWeatherAttempt = 0;
+        void refreshWeather();
+      } else if (weatherAuthorization === "denied" || weatherAuthorization === "permissionRequired") {
+        weatherPermission.returnValue = "";
+        weatherPermissionAllow.textContent = tr(weatherAuthorization === "denied" ? "Open Settings for Weather" : "Enable Location");
+        if (!weatherPermission.open) weatherPermission.showModal();
+      }
     });
-    weatherButton.addEventListener("click", enableWeatherLocation);
-    document.addEventListener("visibilitychange", () => void refreshWeather());
+    weatherButton.addEventListener("click", () => {
+      if (weatherAuthorization === "authorized") {
+        lastWeatherAttempt = 0;
+        void refreshWeather();
+      } else {
+        enableWeatherLocation();
+      }
+    });
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") void syncWeatherOnReturn();
+    });
+    document.querySelector("#open-settings").addEventListener("click", () => void syncWeatherAuthorization());
     setInterval(() => void refreshWeather(), weatherRefreshInterval);
-    void refreshWeather();
+    void syncWeatherOnReturn();
   }
   const recurrence = { none:tr("Does Not Repeat"), day:tr("Daily"), week:tr("Weekly"), month:tr("Monthly"), year:tr("Yearly") };
   const storageKey = "shiji-home-demo-v1";
