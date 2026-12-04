@@ -168,12 +168,12 @@
   .settings-switch-row input::after{content:"";position:absolute;inset-block-start:2px;inset-inline-start:2px;width:20px;height:20px;border-radius:50%;background:white}
   .settings-switch-row input:checked{background:var(--accent);border-color:var(--accent)}
   .settings-switch-row input:checked::after{inset-inline-start:20px}
-  .date-row{justify-content:space-between;margin-bottom:8px}
+  .date-row{display:grid;grid-template-columns:minmax(0,1fr) max-content;align-items:start;margin-bottom:8px}
   .date-row .manual-add{min-height:36px}
-  .date-row{flex-wrap:wrap}
+  .date-row .header-date{display:flex;align-items:center;min-height:36px}
   .date-weather,.current-weather,.weather-button{display:inline-flex;align-items:center;gap:4px}
   .date-weather{flex-wrap:wrap;column-gap:8px}
-  .weather-button{border:0;background:none;padding:0 2px;min-height:36px;color:var(--accent);font:inherit;font-size:12px;font-weight:650}
+  .weather-button{border:0;background:none;padding:0 2px;min-height:36px;max-inline-size:100%;color:var(--accent);font:inherit;font-size:12px;font-weight:650;text-align:start}
   .current-weather{font-size:13px;font-weight:650;color:var(--accent);white-space:nowrap}
   .current-weather .weather-icon{width:17px;height:17px;object-fit:contain}
   .weather-credit{display:inline-flex;align-items:center;min-height:28px}
@@ -244,7 +244,7 @@
         <span class="current-weather" id="current-weather" role="status" hidden><img class="weather-icon" alt="" hidden><span></span></span>
         <a class="weather-credit" id="weather-credit" target="_blank" rel="noopener noreferrer" hidden><img alt="Apple Weather"></a>
       </div>
-      <button class="manual-add" id="manual-add" type="button"><span aria-hidden="true">＋</span>Add Manually</button>
+      <button class="manual-add" id="manual-add" type="button"><span aria-hidden="true">＋</span>Add Event</button>
     </div>
     <div class="waterfall" id="cards"></div>
   </main>
@@ -383,7 +383,7 @@
     "Location Required": "需要定位权限",
     "Location access is off, so Alert Me can’t get your local weather.": "当前没有定位权限，无法获取当地天气。",
     "Open Settings for Weather": "前往系统设置",
-    "Enable location for live weather": "开启定位，查看实时天气",
+    "No location, no weather": "无定位，无天气",
     "Checking Weather…": "正在查询天气…",
     "Retry Weather": "重试天气",
     "Enable location for live weather. Opens Settings.": "开启定位，查看实时天气。打开系统设置。",
@@ -392,7 +392,6 @@
   "Upcoming": "待提醒",
   "To-dos": "待办",
   "Completed": "已完成",
-  "Add Manually": "手动添加",
   "Subscribe": "订阅",
   "Language": "语言",
   "Settings": "设置",
@@ -616,7 +615,7 @@
     currentWeather.hidden = weatherCredit.hidden = true;
     weatherButton.hidden = !(wantsWeather && (state === "denied" || state === "permissionRequired"));
     weatherButton.removeAttribute("aria-label");
-    weatherButton.textContent = tr(state === "denied" ? "Enable location for live weather" : "Enable Location");
+    weatherButton.textContent = tr(state === "denied" ? "No location, no weather" : "Enable Location");
     if (state === "denied") {
       weatherButton.setAttribute("aria-label", tr("Enable location for live weather. Opens Settings."));
     }
