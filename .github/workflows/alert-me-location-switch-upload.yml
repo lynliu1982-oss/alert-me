@@ -1,4 +1,4 @@
-name: Upload Alert Me language and theme update to internal TestFlight
+name: Upload Alert Me Warm Mallet update to external TestFlight
 on:
   push:
     branches: [codex/alert-me-location-switch-release]
@@ -71,19 +71,20 @@ jobs:
           ditto -x -k AlertMe-TestFlight.ipa verified-app
           app=verified-app/Payload/App.app
           [[ $(/usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" "$app/Info.plist") == com.lennywang1331.elertme ]]
-          [[ $(/usr/libexec/PlistBuddy -c "Print CFBundleVersion" "$app/Info.plist") == 47317787416 ]]
-          [[ $(/usr/libexec/PlistBuddy -c "Print AlterMeDisplayVersion" "$app/Info.plist") == v20261204-1838 ]]
+          [[ $(/usr/libexec/PlistBuddy -c "Print CFBundleVersion" "$app/Info.plist") == 47332425544 ]]
+          [[ $(/usr/libexec/PlistBuddy -c "Print AlterMeDisplayVersion" "$app/Info.plist") == v20261204-2014 ]]
           grep -Fq 'getLocationAuthorization' "$app/public/index.html"
           grep -Fq 'syncCalendar(false, item)' "$app/public/index.html"
+          [[ $(shasum -a 256 "$app/WarmMallet15s.caf" | cut -d ' ' -f 1) == 84875dcccbc212fb9ee20e1fab700227f1537ab95af2443450aff64f2cc318de ]]
           codesign --verify --deep --strict "$app"
           issuer=$(cat asc-issuer-id)
           xcrun altool --upload-app -f AlertMe-TestFlight.ipa --type ios --apiKey "$api_key" --apiIssuer "$issuer"
-  assign:
+  external-testing:
     needs: release
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 32
     steps:
-      - name: Assign this build to the private internal test group
+      - name: Add the verified build and submit for TestFlight review when needed
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
@@ -92,7 +93,6 @@ jobs:
           node --input-type=module <<'JS'
           import { sign } from 'node:crypto';
 
-          const buildNumber = "47317787416";
           const keyId = process.env.ASC_KEY_ID.match(/\b[A-Z0-9]{10}\b/)[0];
           const issuer = process.env.ASC_ISSUER_ID.match(/\b[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\b/)[0];
           let key = process.env.ASC_KEY_P8.trim().replaceAll('\\n', '\n');
@@ -106,85 +106,72 @@ jobs:
               key, dsaEncoding: 'ieee-p1363',
             }).toString('base64url');
           }
-          async function get(path) {
+
+          async function api(path, method = 'GET', data) {
             const response = await fetch('https://api.appstoreconnect.apple.com/v1/' + path, {
-              headers: { Authorization: 'Bearer ' + auth() },
-              signal: AbortSignal.timeout(15000),
+              method, headers:{Authorization:'Bearer ' + auth(), 'Content-Type':'application/json'},
+              body: data === undefined ? undefined : JSON.stringify({data}),
+              signal:AbortSignal.timeout(15000)
             });
-            if (!response.ok) throw Error('App Store Connect API returned HTTP ' + response.status);
-            return (await response.json()).data;
-          }
-
-
-
-          const appId = '6841017711';
-          const groupName = 'Alert Me Internal';
-
-          async function write(path, data) {
-            const response = await fetch('https://api.appstoreconnect.apple.com/v1/' + path, {
-              method: 'POST',
-              headers: { Authorization: 'Bearer ' + auth(), 'Content-Type': 'application/json' },
-              body: JSON.stringify({ data }),
-              signal: AbortSignal.timeout(15000),
-            });
-            if (response.status === 204) return;
+            if (response.status === 204) return null;
             const body = await response.json();
             if (!response.ok) {
-              throw Error(path.replace(/\/[0-9a-f-]{36}(\/|$)/g, '/:id$1') +
-                ': HTTP ' + response.status + ' ' + (body.errors ?? []).map(error =>
-                  [error.code, error.source?.pointer, error.title].filter(Boolean).join(' ')).join(', '));
+              const errors = (body.errors || []).map(e => [e.code, e.title, e.detail].filter(Boolean).join(': '));
+              throw Error(method + ' ' + path.split('/')[0] + ' returned ' + response.status + ' ' + errors.join(' | '));
             }
             return body.data;
           }
 
-          try {
-            const buildRoute = 'builds?' + new URLSearchParams({
-              'filter[app]': appId, 'filter[version]': buildNumber,
+          const app = '6841017711';
+          const version = '47332425544';
+          const groups = await api('betaGroups?' + new URLSearchParams({'filter[app]':app}));
+          const group = groups.find(g => g.attributes.name === '测试' && g.attributes.isInternalGroup === false);
+          if (!group) throw Error('The external TestFlight group 测试 could not be found.');
+          const route = 'builds?' + new URLSearchParams({'filter[app]':app,'filter[version]':version});
+          let build;
+          for (let attempt = 0; attempt < 58; attempt++) {
+            build = (await api(route)).find(b => b.attributes.version === version);
+            if (build?.attributes.processingState === 'VALID') break;
+            if (['FAILED','INVALID'].includes(build?.attributes.processingState)) {
+              throw Error('Apple processing failed: ' + build.attributes.processingState);
+            }
+            await new Promise(resolve => setTimeout(resolve, 30000));
+          }
+          if (!build || build.attributes.expired || build.attributes.processingState !== 'VALID') {
+            throw Error('Apple has not finished processing this exact build.');
+          }
+          console.log('APPLE_BUILD_VALID ' + version);
+          if (build.attributes.buildAudienceType === 'INTERNAL_ONLY') throw Error('Apple marked this build Internal Only.');
+          const groupPath = 'betaGroups/' + group.id;
+          const buildPath = 'builds/' + build.id;
+          const members = await api(groupPath + '/betaTesters?limit=200');
+          const hasBuild = async () => (await api(groupPath + '/builds?limit=200')).some(b => b.id === build.id);
+          if (!await hasBuild()) await api(groupPath + '/relationships/builds','POST',[{type:'builds',id:build.id}]);
+          if (!await hasBuild()) throw Error('Could not verify external group membership for this build.');
+          console.log('EXTERNAL_GROUP_ATTACHED ' + JSON.stringify({version, group:group.attributes.name, testers:members.length}));
+
+          const detail = async () => (await api(buildPath + '/buildBetaDetail')).attributes;
+          const state = await detail();
+          console.log('EXTERNAL_STATE_BEFORE ' + state.externalBuildState);
+          const pending = ['WAITING_FOR_BETA_REVIEW','IN_BETA_REVIEW'];
+          const ready = ['IN_BETA_TESTING','READY_FOR_BETA_TESTING'];
+          if (pending.includes(state.externalBuildState) || ready.includes(state.externalBuildState)) {
+            console.log('EXTERNAL_STATE_AFTER ' + state.externalBuildState);
+          } else if (state.externalBuildState === 'READY_FOR_BETA_SUBMISSION') {
+            const localizations = await api(buildPath + '/betaBuildLocalizations');
+            const english = localizations.find(x => x.attributes.locale === 'en-US');
+            const whatsNew = 'Try the new 15-second Warm Mallet default alarm. With Alert Me allowed to schedule alarms, set one for a minute from now, lock your iPhone, and check how it sounds. You can also check an alarm created in the previous build after opening the updated app.';
+            if (!english) {
+              await api('betaBuildLocalizations','POST',{type:'betaBuildLocalizations',attributes:{locale:'en-US',whatsNew},relationships:{build:{data:{type:'builds',id:build.id}}}});
+            } else if (!english.attributes.whatsNew?.trim()) {
+              await api('betaBuildLocalizations/' + english.id,'PATCH',{type:'betaBuildLocalizations',id:english.id,attributes:{whatsNew}});
+            }
+            const submission = await api('betaAppReviewSubmissions','POST',{
+              type:'betaAppReviewSubmissions',relationships:{build:{data:{type:'builds',id:build.id}}}
             });
-            let build;
-            const attempts = 96;
-            for (let attempt = 0; attempt < attempts; attempt++) {
-              [build] = await get(buildRoute);
-              const state = build?.attributes?.processingState;
-              console.log('Apple processing: ' + (state ?? 'WAITING_FOR_APPLE'));
-              if (state === 'VALID') break;
-              if (state === 'FAILED' || state === 'INVALID') throw Error('Apple rejected the uploaded build.');
-              if (attempt + 1 < attempts) await new Promise(resolve => setTimeout(resolve, 15000));
-            }
-            if (build?.attributes?.processingState !== 'VALID') throw Error('Apple has not finished processing the build.');
-            const groups = await get('betaGroups?' + new URLSearchParams({ 'filter[app]': appId }));
-            const group = groups.find(candidate => candidate.attributes.name === groupName);
-            if (!group?.attributes?.isInternalGroup) throw Error('The existing internal test group was not found.');
-            const members = await get('betaGroups/' + group.id + '/betaTesters?limit=200');
-            if (members.length !== 1) {
-              throw Error('Could not verify the existing internal tester.');
-            }
-            if (!group.attributes.hasAccessToAllBuilds) {
-              const builds = await get('betaGroups/' + group.id + '/builds?limit=200');
-              if (!builds.some(entry => entry.id === build.id)) {
-                for (let attempt = 0; ; attempt++) {
-                  try {
-                    await write('betaGroups/' + group.id + '/relationships/builds', [{ type: 'builds', id: build.id }]);
-                    break;
-                  } catch (error) {
-                    if (!error.message.includes('HTTP 404 NOT_FOUND') || attempt >= 10) throw error;
-                    console.log('Apple has processed the build, but TestFlight distribution has not caught up.');
-                    await new Promise(resolve => setTimeout(resolve, 15000));
-                  }
-                }
-              }
-            }
-            const builds = await get('betaGroups/' + group.id + '/builds?limit=200');
-            if (!builds.some(entry => entry.id === build.id)) throw Error('Build assignment could not be verified.');
-            const detail = await get('builds/' + build.id + '/buildBetaDetail');
-            console.log('TestFlight internal state: ' + detail.attributes.internalBuildState);
-            if (!['IN_BETA_TESTING', 'READY_FOR_BETA_TESTING'].includes(detail.attributes.internalBuildState)) {
-              throw Error('The build is assigned, but Apple has not enabled internal testing.');
-            }
-            console.log('Verified Alert Me build ' + buildNumber + ' assigned to Alert Me Internal. Tester state: ' +
-              (members[0].attributes.state ?? 'unknown'));
-          } catch (error) {
-            console.log(error.message);
-            process.exit(1);
+            console.log('BETA_REVIEW_SUBMITTED ' + (submission?.attributes?.betaReviewState || 'accepted'));
+            console.log('EXTERNAL_STATE_AFTER ' + (await detail()).externalBuildState);
+          } else {
+            throw Error('Apple requires further action before external distribution: ' + state.externalBuildState);
           }
           JS

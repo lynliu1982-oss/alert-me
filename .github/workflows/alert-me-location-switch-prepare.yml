@@ -15,7 +15,7 @@ jobs:
         with:
           name: alert-me-weather-unsigned
           path: transfer
-          run-id: 47317787416
+          run-id: 47332425544
           github-token: ${{ github.token }}
       - name: Encrypt the verified build for the signing repository
         env:
@@ -23,7 +23,7 @@ jobs:
         run: |
           set -euo pipefail
           umask 077
-          echo 'b5eb92da387fc732c55a8deb883ac8aebdabec17e00e7659f8d86bb96e544d18  transfer/AlertMe-weather-app.zip' | sha256sum -c
+          echo '20f75ddddeb018459974aeb84bcfce32c36c897a2645f486ba1bc981613ea5bc  transfer/AlertMe-weather-app.zip' | sha256sum -c
           cat > "$RUNNER_TEMP/distribution.pem" <<'PEM'
           -----BEGIN CERTIFICATE-----
           MIIFwTCCBKmgAwIBAgIQamJkqKYjqwhoMv3yTZrKxjANBgkqhkiG9w0BAQsFADB1
