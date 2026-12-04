@@ -1,5 +1,6 @@
 import { copyFile, readFile, readdir, mkdir, writeFile } from "node:fs/promises";
 import { build } from "esbuild";
+import { Script } from "node:vm";
 
 await mkdir("www", { recursive: true });
 const introDir = "assets/alertme-onboarding";
@@ -11,6 +12,9 @@ for (const page of ["paywall.html", "privacy.html"]) {
   await copyFile("assets/alertme-subscription/" + page, "www/" + page);
 }
 const html = await readFile("提醒首页-demo.html", "utf8");
+for (const [, script] of html.matchAll(/<script>([\s\S]*?)<\/script>/g)) {
+  new Script(script, { filename: "提醒首页-demo.html" });
+}
 await writeFile("www/index.html", html.replace("</head>", '<script src="./notifications.js"></script>\n</head>'));
 await build({
   entryPoints: ["notifications.js"],
