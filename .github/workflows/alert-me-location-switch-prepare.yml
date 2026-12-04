@@ -1,0 +1,77 @@
+name: Prepare Alert Me weather build for signing
+on:
+  push:
+    branches: [codex/alert-me-location-switch-release]
+    paths: ['.github/workflows/alert-me-location-switch-prepare.yml']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: alert-me-weather-unsigned
+          path: transfer
+          run-id: 47273023852
+          github-token: ${{ github.token }}
+      - name: Encrypt the verified build for the signing repository
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          echo '45c929dc6d10b5ce1e4a57a3cfb2ea024e4245060e5911af7ba8a1cc82bfbd2c  transfer/AlertMe-weather-app.zip' | sha256sum -c
+          cat > "$RUNNER_TEMP/distribution.pem" <<'PEM'
+          -----BEGIN CERTIFICATE-----
+          MIIFwTCCBKmgAwIBAgIQamJkqKYjqwhoMv3yTZrKxjANBgkqhkiG9w0BAQsFADB1
+          MUQwQgYDVQQDDDtBcHBsZSBXb3JsZHdpZGUgRGV2ZWxvcGVyIFJlbGF0aW9ucyBD
+          ZXJ0aWZpY2F0aW9uIEF1dGhvcml0eTELMAkGA1UECwwCRzMxEzARBgNVBAoMCkFw
+          cGxlIEluYy4xCzAJBgNVBAYTAlVTMB4XDTI2MTEyNjEzMzc0MloXDTI3MTEyNjEz
+          Mzc0MVowgYcxGjAYBgoJkiaJk/IsZAEBDApaN1E2RDlVWjg1MTMwMQYDVQQDDCpB
+          cHBsZSBEaXN0cmlidXRpb246IHlhbmFuIGxpdSAoWjdRNkQ5VVo4NSkxEzARBgNV
+          BAsMClo3UTZEOVVaODUxEjAQBgNVBAoMCXlhbmFuIGxpdTELMAkGA1UEBhMCVVMw
+          ggEiMA0GCSqGSIb3DQEBAQUAA4IBDwAwggEKAoIBAQDd+hpHzWlDttTVsmqP2QPe
+          GEl6D3D/BA/p9mWng9RjzpQ2uT/WLwUe/JBGcl8+w9P41c0tg4Bi6D2FY/XKup3m
+          G845nTFBk80Q4FPkQ/3OdL/SJfPyR3YGeLvVA+25g7V8+2Y/BIFn/j+eN+2B7uJE
+          9tAKKNANHWAoDxu3us1r0FZlg59KDlSN20ob1UZpMW+cPnDH4UBbxfctZzp1SQPD
+          K+y0ghdSuDXlOSJC2znhULJViqqCcBPEzH3t67d2SuGYzy6HCRjFAs9ZVD1dcmtZ
+          YJW8op83fLWsLVaDqfbhXhwvcqDqYVJdNIIj0aFG2xWWUgsdS8od7UdQjf8Q+c6R
+          AgMBAAGjggI4MIICNDAMBgNVHRMBAf8EAjAAMB8GA1UdIwQYMBaAFAn+wBWQ+a9k
+          CpISuSYoYwyX7KeyMHAGCCsGAQUFBwEBBGQwYjAtBggrBgEFBQcwAoYhaHR0cDov
+          L2NlcnRzLmFwcGxlLmNvbS93d2RyZzMuZGVyMDEGCCsGAQUFBzABhiVodHRwOi8v
+          b2NzcC5hcHBsZS5jb20vb2NzcDAzLXd3ZHJnMzA1MIIBHgYDVR0gBIIBFTCCAREw
+          ggENBgkqhkiG92NkBQEwgf8wgcMGCCsGAQUFBwICMIG2DIGzUmVsaWFuY2Ugb24g
+          dGhpcyBjZXJ0aWZpY2F0ZSBieSBhbnkgcGFydHkgYXNzdW1lcyBhY2NlcHRhbmNl
+          IG9mIHRoZSB0aGVuIGFwcGxpY2FibGUgc3RhbmRhcmQgdGVybXMgYW5kIGNvbmRp
+          dGlvbnMgb2YgdXNlLCBjZXJ0aWZpY2F0ZSBwb2xpY3kgYW5kIGNlcnRpZmljYXRp
+          b24gcHJhY3RpY2Ugc3RhdGVtZW50cy4wNwYIKwYBBQUHAgEWK2h0dHBzOi8vd3d3
+          LmFwcGxlLmNvbS9jZXJ0aWZpY2F0ZWF1dGhvcml0eS8wFgYDVR0lAQH/BAwwCgYI
+          KwYBBQUHAwMwHQYDVR0OBBYEFEupuiMbVQsXPqlUsH+cVXJk1JG+MA4GA1UdDwEB
+          /wQEAwIHgDATBgoqhkiG92NkBgEHAQH/BAIFADATBgoqhkiG92NkBgEEAQH/BAIF
+          ADANBgkqhkiG9w0BAQsFAAOCAQEAw7iq1iKi8GhpgedPWj1vAsrqSy8k9pGoQ/f/
+          sBoRDXINq6rNqJTAJauEggF7kz0HjF4wj7vyy+w83SmrzsyN2mX29+HHaq+ZdYX8
+          cmTMbKIKYjLDhBYc5fp1pnRGhRelTdg2sX50he7D6zVxDw8P5W08CB9uA2fHmfO6
+          FFqV2REDohvLMBiqq3UnXoecOTzJL8M2bkUR2gkTAaV6O+pPssXb6SDLWgQ/0OOw
+          EEJGYxeaXarlnMwh6rPPqlSzSmDN1n40DFZ8kbry+ywO9Sblo3GjglgavxTgW8dX
+          764C05P9gljqfXOOZ9XIznLtSNgX1yoyH9g9E0TNs2aU5qMW/A==
+          -----END CERTIFICATE-----
+          PEM
+          mkdir outbound
+          openssl cms -encrypt -binary -aes256 -in transfer/AlertMe-weather-app.zip -outform DER -out outbound/compiled.cms "$RUNNER_TEMP/distribution.pem"
+          python3 - <<'PY' | openssl req -new -x509 -key /dev/stdin -days 2 -subj '/CN=Alert Me TestFlight transfer' -out outbound/receive.pem
+          import base64
+          import os
+          key = os.environ["ASC_KEY_P8"].lstrip("\ufeff").strip().replace("\\n", "\n")
+          if "-----BEGIN PRIVATE KEY-----" not in key:
+              key = base64.b64decode(key).decode()
+          print(key)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: alert-me-weather-signing-input
+          path: outbound/
+          if-no-files-found: error
+          retention-days: 1
