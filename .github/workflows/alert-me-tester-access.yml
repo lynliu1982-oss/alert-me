@@ -1,0 +1,78 @@
+name: Check latest Alert Me internal TestFlight access
+on:
+  push:
+    branches: [codex/alert-me-location-switch-release]
+    paths: ['.github/workflows/alert-me-tester-access.yml']
+permissions:
+  contents: read
+  statuses: write
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Read the current internal tester and build status
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node --input-type=module <<'JS'
+          import { sign } from 'node:crypto';
+
+          const buildNumber = "47317787416";
+          const keyId = process.env.ASC_KEY_ID.match(/\b[A-Z0-9]{10}\b/)[0];
+          const issuer = process.env.ASC_ISSUER_ID.match(/\b[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\b/)[0];
+          let key = process.env.ASC_KEY_P8.trim().replaceAll('\\n', '\n');
+          if (!key.includes('BEGIN PRIVATE KEY')) key = Buffer.from(key, 'base64').toString();
+          const encode = value => Buffer.from(JSON.stringify(value)).toString('base64url');
+          function auth() {
+            const now = Math.floor(Date.now() / 1000);
+            const input = [encode({ alg: 'ES256', kid: keyId, typ: 'JWT' }),
+              encode({ iss: issuer, iat: now, exp: now + 120, aud: 'appstoreconnect-v1' })].join('.');
+            return input + '.' + sign('sha256', Buffer.from(input), {
+              key, dsaEncoding: 'ieee-p1363',
+            }).toString('base64url');
+          }
+          import { execFileSync } from 'node:child_process';
+
+          async function get(path) {
+            const response = await fetch('https://api.appstoreconnect.apple.com/v1/' + path, {
+              headers: {Authorization:'Bearer ' + auth()},
+              signal: AbortSignal.timeout(15000)
+            });
+            if (!response.ok) throw Error('Apple HTTP ' + response.status + ' for ' + path.split('/')[0]);
+            return (await response.json()).data;
+          }
+          const appId = '6841017711';
+          const target = '47317787416';
+          const groups = await get('betaGroups?' + new URLSearchParams({'filter[app]':appId}));
+          const group = groups.find(x => x.attributes.name === 'Alert Me Internal' && x.attributes.isInternalGroup);
+          if (!group) throw Error('Internal group missing');
+          const [groupBuilds,testers,latest] = await Promise.all([
+            get('betaGroups/' + group.id + '/builds?limit=200'),
+            get('betaGroups/' + group.id + '/betaTesters?limit=200'),
+            get('builds?' + new URLSearchParams({'filter[app]':appId,sort:'-uploadedDate',limit:'10'}))
+          ]);
+          const build = latest.find(x => x.attributes.version === target);
+          if (!build) throw Error('Target build missing');
+          const info = await get('builds/' + build.id + '/buildBetaDetail');
+          const inGroup = groupBuilds.some(x => x.id === build.id);
+          const distinctStates = [...new Set(testers.map(x=>x.attributes.state || 'unknown'))];
+          const summary = {
+            latest: latest[0].attributes.version,
+            target, inGroup, groupTesters: testers.length,
+            testerStates: distinctStates,
+            activeGroupBuilds: groupBuilds.filter(x=>!x.attributes.expired).length,
+            processing: build.attributes.processingState, expired: build.attributes.expired,
+            minOs: build.attributes.minOsVersion,
+            internalState: info.attributes.internalBuildState, autoNotify: info.attributes.autoNotifyEnabled
+          };
+          console.log(JSON.stringify(summary));
+          const statusPath = `repos/${process.env.GITHUB_REPOSITORY}/statuses/${process.env.GITHUB_SHA}`;
+          const status = (context, description) => execFileSync('gh', ['api','--method','POST',statusPath,
+            '-f','state=success','-f','context='+context,'-f','description='+description], {stdio:'ignore'});
+          status('alert-me/current-testflight-build', `${target}: ${summary.internalState}; in group ${inGroup}; iOS ${summary.minOs}; expired ${summary.expired}`);
+          status('alert-me/current-testflight-tester', `Latest ${summary.latest}; testers ${summary.groupTesters} ${distinctStates.join(',')}; auto-notify ${summary.autoNotify}`);
+          JS
