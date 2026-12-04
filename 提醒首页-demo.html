@@ -88,6 +88,23 @@
   .done-mark{display:grid;place-items:center;width:18px;height:18px;border:1px solid currentColor;border-radius:50%;font-size:12px}
   .done[aria-pressed="true"] .done-mark{position:relative;overflow:visible;background:var(--accent);border:2px solid var(--accent);box-shadow:inset 0 1px 1px #ffffff45,0 1px 2px #754a2c50}
   .done[aria-pressed="true"] .done-mark::after{content:"";position:absolute;left:1px;top:-6px;width:22px;height:20px;background:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 20'%3E%3Cpath d='M2 12l5 5L20 3' fill='none' stroke='%23fff7e6' stroke-width='2.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");filter:drop-shadow(0 1px 0 #63351760)}
+  .reminder-group{position:relative;margin-block-start:8px;border:1px solid var(--selected-line);border-radius:var(--card-radius);background:var(--tint);min-inline-size:0}
+  .reminder-group[data-collapsed="true"]::before{content:"";position:absolute;inset:-7px 10px auto;height:6px;border:1px solid var(--selected-line);border-bottom:0;border-radius:11px 11px 0 0;background:var(--selected);pointer-events:none}
+  .group-header,.group-time,.group-action,.group-alarm{min-height:44px;border:0;background:none;color:inherit;text-align:start}
+  .group-header{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;padding:12px 16px}
+  .group-title{display:block;font-size:16px;font-weight:700;overflow-wrap:anywhere}
+  .group-summary{display:block;margin-top:3px;color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
+  .group-chevron{flex:none;color:var(--accent);font-size:18px}
+  .group-times{background:var(--surface);border-radius:0 0 var(--card-radius) var(--card-radius);padding:0 14px}
+  .group-time-row{display:flex;align-items:center;gap:8px;border-block-start:1px solid var(--line)}
+  .group-time{flex:1;padding:0 4px;font-size:16px;font-variant-numeric:tabular-nums}
+  .group-alarm{display:grid;place-items:center;min-width:44px;color:var(--muted)}
+  .group-alarm[aria-checked="true"]{color:var(--accent)}
+  .group-alarm svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+  .group-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:12px;border-block-start:1px solid var(--line)}
+  .group-action{color:var(--accent);padding:0 3px;font-size:13px}
+  #slot-dialog{position:fixed;inset:auto 0 0;margin:0 auto;border-end-start-radius:0;border-end-end-radius:0;padding-bottom:calc(18px + env(safe-area-inset-bottom))}
+  #slot-dialog input{display:block;width:100%;min-height:52px;margin:0 0 16px;border:1px solid var(--line);border-radius:10px;background:var(--field);color:var(--ink);font-size:22px;text-align:center}
   .empty{margin:0;padding:18px;color:var(--muted);border:1px dashed var(--line);border-radius:14px}
   .dock{position:fixed;bottom:0;left:0;right:0;background:linear-gradient(transparent,var(--dock) 100%);padding:16px 0 max(15px,env(safe-area-inset-bottom));z-index:2}
   .dock-inner{--gutter:clamp(.65rem,3.6vw,1.5rem)}
@@ -303,7 +320,18 @@
         <button type="button" data-kind="reminder" aria-pressed="true">Add Reminder</button>
         <button type="button" data-kind="todo" aria-pressed="false">Add To-do</button>
       </div>
-      <button class="pause" type="button" hidden>Pause Reminder</button><button class="pause" id="export-calendar" type="button" hidden>Export to Calendar</button><button class="save" type="submit">Save</button></div>
+      <button class="pause" type="button" hidden>Pause Reminder</button><button class="pause" id="add-reminder-time" type="button" hidden>Add Reminder Time</button><button class="pause" id="export-calendar" type="button" hidden>Export to Calendar</button><button class="save" type="submit">Save</button></div>
+  </form>
+</dialog>
+<dialog id="slot-dialog" aria-labelledby="slot-title">
+  <form>
+    <div class="editor-head"><h2 id="slot-title">Reminder Time</h2></div>
+    <input name="time" type="time" aria-label="Reminder Time" required>
+    <div class="editor-foot">
+      <button type="button" class="pause" id="slot-cancel">Cancel</button>
+      <button type="button" class="pause" id="slot-remove">Delete</button>
+      <button type="submit" class="save">Save</button>
+    </div>
   </form>
 </dialog>
 <dialog id="developer-dialog" aria-labelledby="developer-heading">
@@ -1223,6 +1251,9 @@
   }
 };
   const messages = locale === "zh-CN" ? translations : (translationsByLocale[locale] || {});
+  const addTimeLabels = {"en-US":"Add Reminder Time","zh-CN":"添加提醒时间","es-ES":"Añadir hora","fr-FR":"Ajouter une heure","de-DE":"Uhrzeit hinzufügen","ja-JP":"通知時刻を追加","pt-BR":"Adicionar horário"};
+  messages["Add Reminder Time"] = addTimeLabels[locale];
+  messages["Choose a different time."] = ({"zh-CN":"请选另一个时间。","es-ES":"Elige otra hora.","fr-FR":"Choisissez une autre heure.","de-DE":"Wähle eine andere Uhrzeit.","ja-JP":"別の時刻を選んでください。","pt-BR":"Escolha outro horário."})[locale] || "Choose a different time.";
   const tr = value => Object.hasOwn(messages, value) ? messages[value] : value;
   document.documentElement.lang = locale;
   const staticNodes = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
@@ -1585,6 +1616,9 @@
   let filter = "all";
   let manualItem = null;
   let editingId;
+  let editingGroup = false;
+  const expandedGroups = new Set();
+  const addReminderTime = document.querySelector("#add-reminder-time");
   let convertingTodo = false;
   let customAlertDate = false;
   let customAlertTime = false;
@@ -1954,6 +1988,145 @@
     }
   }, true);
 
+  function membersOf(item) {
+    return item.groupId ? reminders.filter(member => member.groupId === item.groupId) : [item];
+  }
+
+  function renderReminderGroup(item, entries) {
+    const expanded = expandedGroups.has(item.groupId);
+    const group = element("article", "reminder-group");
+    group.dataset.collapsed = !expanded;
+    group.dataset.reminderId = item.id;
+    group.dataset.groupId = item.groupId;
+    const header = element("button", "group-header");
+    header.type = "button";
+    header.setAttribute("aria-expanded", expanded);
+    const text = element("span");
+    const repeat = item.paused && !item.done ? tr("Paused") : recurrence[item.repeat];
+    text.append(element("strong", "group-title", item.title), element("span", "group-summary",
+      [repeat, !expanded && entries.map(member => member.alertTime).join(" / ")].filter(Boolean).join(" · ")));
+    const chevron = element("span", "group-chevron", expanded ? "⌃" : "⌄");
+    chevron.setAttribute("aria-hidden", "true");
+    header.append(text, chevron);
+    header.addEventListener("click", () => {
+      if (expanded) expandedGroups.delete(item.groupId);
+      else expandedGroups.add(item.groupId);
+      render(item.id, ".group-header");
+    });
+    group.append(header);
+    if (!expanded) return group;
+
+    const list = element("div", "group-times");
+    for (const member of entries) {
+      const row = element("div", "group-time-row");
+      const label = member.repeat === "none" && member.alertDate !== item.alertDate
+        ? shortDate(member.alertDate) + " · " + member.alertTime : member.alertTime;
+      const time = element("button", "group-time", label);
+      time.type = "button";
+      time.disabled = isPast(member, Date.now());
+      time.addEventListener("click", () => openSlot(member));
+      const alarm = element("button", "group-alarm");
+      alarm.type = "button";
+      alarm.setAttribute("role", "switch");
+      alarm.setAttribute("aria-checked", Boolean(member.urgent));
+      alarm.setAttribute("aria-label", member.alertTime + " · " + tr("Alarm"));
+      alarm.disabled = time.disabled;
+      alarm.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9m-8 12a2 2 0 0 0 4 0"/></svg>';
+      alarm.addEventListener("click", async () => {
+        if ((!member.urgent && !await allowAlarmAction()) || !reminders.includes(member) || member.done) return;
+        member.urgent = !member.urgent;
+        member.example = false;
+        persist();
+        render(item.id, ".group-header");
+        syncNotifications(member.urgent);
+      });
+      row.append(time, alarm);
+      list.append(row);
+    }
+    const actions = element("div", "group-actions");
+    for (const [label, action] of filter === "history"
+      ? [["Reopen", () => setGroupDone(item, false)]]
+      : [["Edit Reminder", () => openEditor(item, false, true)], ["Add Reminder Time", () => openSlot(item, true)],
+         ["Complete", () => setGroupDone(item, true)]]) {
+      const button = element("button", "group-action", tr(label));
+      button.type = "button";
+      button.addEventListener("click", action);
+      actions.append(button);
+    }
+    list.append(actions);
+    group.append(list);
+    return group;
+  }
+
+  function setGroupDone(item, done) {
+    for (const member of membersOf(item)) member.done = done;
+    persist();
+    render();
+    syncNotifications(!done);
+  }
+
+  const slotDialog = document.querySelector("#slot-dialog");
+  const slotForm = slotDialog.querySelector("form");
+  const slotTime = slotForm.elements.time;
+  const slotRemove = document.querySelector("#slot-remove");
+  let slotItem;
+  let addingSlot = false;
+
+  function openSlot(item, create = false) {
+    if (!reminders.includes(item) || item.done || slotDialog.open) return;
+    slotItem = item;
+    addingSlot = create;
+    slotTime.value = create ? "" : item.alertTime;
+    slotRemove.hidden = create;
+    slotDialog.showModal();
+  }
+
+  slotTime.addEventListener("input", () => slotTime.setCustomValidity(""));
+  document.querySelector("#slot-cancel").addEventListener("click", () => slotDialog.close());
+  slotRemove.addEventListener("click", () => {
+    if (addingSlot || !reminders.includes(slotItem) || slotItem.done) return;
+    const removed = slotItem;
+    const siblings = membersOf(removed).filter(item => item !== removed);
+    reminders = reminders.filter(item => item !== removed);
+    if (siblings.length === 1) {
+      delete siblings[0].groupId;
+      expandedGroups.delete(removed.groupId);
+    }
+    slotDialog.close();
+    persist();
+    render();
+    void syncNotifications();
+    void syncCalendar(false, removed);
+  });
+  slotForm.addEventListener("submit", event => {
+    event.preventDefault();
+    if (!reminders.includes(slotItem) || slotItem.done || !slotTime.value) return;
+    const source = slotItem;
+    const alert = new Date(source.alertDate + "T" + slotTime.value + ":00+08:00");
+    const eventTime = new Date(+alert + timingOffset(source) * 60000);
+    if (!Number.isFinite(+eventTime)) return;
+    const siblings = membersOf(source);
+    const existing = siblings.find(member => member !== source && member.alertTime === slotTime.value &&
+      (member.repeat !== "none" || member.alertDate === source.alertDate));
+    if (existing || (addingSlot && source.alertTime === slotTime.value)) {
+      slotTime.setCustomValidity(tr("Choose a different time."));
+      slotTime.reportValidity();
+      return;
+    }
+    const item = addingSlot ? {...source, id:reminderId(), done:false, urgent:false} : source;
+    Object.assign(item, {date:dateFormat.format(eventTime), time:clockFormat.format(eventTime),
+      alertDate:dateFormat.format(alert), alertTime:slotTime.value, example:false});
+    if (addingSlot) {
+      source.groupId ||= reminderId();
+      item.groupId = source.groupId;
+      reminders.push(item);
+    }
+    expandedGroups.add(item.groupId);
+    slotDialog.close();
+    saveAndShow(item.id, [item]);
+  });
+  slotDialog.addEventListener("close", () => slotTime.setCustomValidity(""));
+
   function render(focusId, focusClass) {
     closeSwipe = undefined;
     cards.replaceChildren();
@@ -1965,15 +2138,31 @@
       Number(Boolean(a.paused)) - Number(Boolean(b.paused)) ||
       Number(Boolean(a.todo)) - Number(Boolean(b.todo)) ||
       (a.date || "").concat(a.time || "").localeCompare((b.date || "") + (b.time || "")));
+    const grouped = new Map();
+    for (const item of items) {
+      if (!item.groupId) continue;
+      if (!grouped.has(item.groupId)) grouped.set(item.groupId, []);
+      grouped.get(item.groupId).push(item);
+    }
     for (const button of filterButtons) {
       const kind = button.dataset.filter;
-      const count = reminders.filter(item => !isPast(item, now) && (kind === "all" || (kind === "todo" && item.todo) || (kind === "pending" && !item.todo))).length;
+      const count = new Set(reminders.filter(item => !isPast(item, now) &&
+        (kind === "all" || (kind === "todo" && item.todo) || (kind === "pending" && !item.todo)))
+        .map(item => item.groupId || item.id)).size;
       const badge = button.querySelector(".tab-badge");
       badge.textContent = String(count);
       badge.hidden = !count;
     }
     if (!items.length) cards.append(element("p", "empty", tr("No events here yet")));
     for (const item of items) {
+      const siblings = grouped.get(item.groupId);
+      if (siblings && membersOf(item).length > 1) {
+        if (siblings[0] !== item) continue;
+        const group = renderReminderGroup(item, [...siblings].sort((a, b) => a.alertTime.localeCompare(b.alertTime)));
+        cards.append(group);
+        if (siblings.some(member => member.id === focusId)) group.querySelector(focusClass)?.focus();
+        continue;
+      }
       const row = element("article", "reminder-row");
       row.dataset.reminderId = item.id;
       const card = element("div", "card");
@@ -2184,10 +2373,11 @@
     });
   }
 
-  function openEditor(item, convert = false) {
+  function openEditor(item, convert = false, group = membersOf(item).length > 1) {
     if (!item.id || item.done) return;
     editingId = item.id;
     const create = item === manualItem;
+    editingGroup = group;
     convertingTodo = Boolean(item.todo && convert);
     customAlertDate = false;
     customAlertTime = false;
@@ -2205,8 +2395,16 @@
     editedAlarm = create || convertingTodo ? reminderDefaults.alarm : !item.todo && Boolean(item.urgent);
     updateAlarmChoice();
     updateEditorKind(Boolean(editingTodo), create);
+    alarmChoice.disabled = editingGroup;
+    if (editingGroup) {
+      for (const field of [fields.date, fields.time, fields.alertDate, fields.alertTime, alarmChoice]) {
+        field.disabled = true;
+        field.parentElement.hidden = true;
+      }
+    }
+    addReminderTime.hidden = create || Boolean(item.todo);
     pauseButton.hidden = create || Boolean(item.todo);
-    calendarExport.hidden = create || Boolean(item.todo) || Boolean(window.shijiCalendar);
+    calendarExport.hidden = editingGroup || create || Boolean(item.todo) || Boolean(window.shijiCalendar);
     calendarExport.textContent = window.shijiCalendarEditor ? tr("Add to Calendar") : tr("Export to Calendar");
     pauseButton.textContent = item.paused ? tr("Resume Reminder") : tr("Pause Reminder");
     dialog.showModal();
@@ -2243,9 +2441,17 @@
   dialog.addEventListener("close", () => {
     if (!dialog.open) manualItem = null;
   });
+  addReminderTime.addEventListener("click", () => {
+    const item = reminders.find(reminder => reminder.id === editingId);
+    if (!item) return;
+    dialog.close();
+    openSlot(item, true);
+  });
   pauseButton.addEventListener("click", () => {
     const item = reminders.find(reminder => reminder.id === editingId);
-    item.paused = !item.paused;
+    if (!item) return;
+    const paused = !item.paused;
+    for (const member of editingGroup ? membersOf(item) : [item]) member.paused = paused;
     persist();
     syncNotifications(!item.paused);
     dialog.close();
@@ -2271,6 +2477,13 @@
       item.repeatInterval = 1;
     }
     delete item.repeatUnit;
+    if (editingGroup) {
+      const members = membersOf(existing);
+      for (const member of members) Object.assign(member, item, {example:false});
+      dialog.close();
+      saveAndShow(existing.id, members);
+      return;
+    }
     const todo = Boolean(existing.todo && !convertingTodo);
     const urgent = !todo && editedAlarm;
     if (urgent && !existing.urgent && !await allowAlarmAction()) return;
@@ -2539,14 +2752,85 @@
     };
   }
 
-  function saveAndShow(id) {
+  function draftTimeList(input, now) {
+    const text = englishSchedule(input.normalize("NFKC"), now).replace(/每1天/g, "每天");
+    const daily = /每天|每日/;
+    if (!daily.test(text)) return null;
+    const clock = /(?:凌晨|早上|早晨|上午|中午|下午|傍晚|晚上|夜里)?\s*[0-9零〇一二两三四五六七八九十]{1,3}(?::\d{2}|点(?:半|[一三]刻|\d{1,2}分)?|时(?:\d{1,2}分?)?)?/.source;
+    const join = /\s*(?:[,、/，]|和|及|与|\band\b)\s*(?:\bat\s+)?/.source;
+    const match = text.match(new RegExp("(?<![\\d:])" + clock + "(?:" + join + clock + ")+", "i"));
+    if (!match) return null;
+    const parts = match[0].split(new RegExp(join, "i")).map(part => part.trim());
+    const marked = /:|点|时/;
+    if (!marked.test(parts.at(-1))) return null;
+    const context = (text.slice(0, match.index) + " " + text.slice(match.index + match[0].length))
+      .replace(/(每天|每日)\s*(?:各\s*)?(?:\d+|[一二两三四五六七八九十]+)\s*次/, "$1")
+      .replace(/\b(?:at|and)\s*$/i, "").replace(/在\s*$/, "");
+    const template = draft(context, now);
+    if (template.todo || template.repeat !== "day" || template.title === tr("New Reminder")) return null;
+    const probe = draft(context.replace(daily, ""), now);
+    if (!probe.todo) return null;
+
+    const slots = parts.map(part => marked.test(part) ? part.replace("时", "点") : part + "点");
+    if (slots.some(time => draft(time, now).todo)) return null;
+    const templates = slots.map(time => draft(time + " " + context, now));
+    if (templates.some(item => item.todo || item.title !== template.title)) return null;
+    const unique = [...new Map(templates.map(item => [item.alertTime, item])).values()];
+    const groupId = unique.length > 1 ? reminderId() : undefined;
+    return unique.map(item => ({...item,groupId}));
+  }
+
+  function draftTasks(input, now = new Date()) {
+    const clauses = input.normalize("NFKC").split(/[。；;\n]+/).map(part => part.trim()).filter(Boolean);
+    const items = (clauses.length ? clauses : [input]).flatMap(clause => {
+      const listed = draftTimeList(clause, now);
+      if (listed) return listed;
+      const parts = clause.split(/[,，]\s*(?=(?:(?:今天|明天|后天|每天|早上|上午|中午|下午|晚上|提醒我)|[0-9一二两三四五六七八九十]{1,3}(?:点|:\d{2})|\b(?:remind me|today|tomorrow|at\s+\d+)\b))|(?:，|,)?\s*然后\s*|\s+and then\s+/i)
+        .map(part => part.trim()).filter(Boolean);
+      const hasTask = item => item.title !== tr("New Reminder") && item.title !== tr("New To-do");
+      const parsed = [];
+      for (let start = 0; start < parts.length;) {
+        let group;
+        let end = parts.length;
+        for (; end > start + 1; end--) {
+          group = draftTimeList(parts.slice(start, end).join("，"), now);
+          if (group) break;
+        }
+        group ||= draftTimeList(parts[start], now);
+        const segment = group || [draft(parts[start], now)];
+        if (segment.some(item => item.todo || !hasTask(item))) return [draft(clause, now)];
+        parsed.push(...segment);
+        start = group ? end : start + 1;
+      }
+      return parsed.length ? parsed : [draft(clause, now)];
+    });
+    const matches = new Map();
+    for (const item of items) {
+      if (item.todo || item.groupId || !["none","day"].includes(item.repeat)) continue;
+      const key = JSON.stringify([item.title, item.location, item.repeat, item.repeatInterval,
+        item.repeat === "none" ? item.date : ""]);
+      if (!matches.has(key)) matches.set(key, []);
+      matches.get(key).push(item);
+    }
+    for (const siblings of matches.values()) {
+      if (siblings.length < 2 || new Set(siblings.map(item => item.alertTime)).size !== siblings.length) continue;
+      const groupId = reminderId();
+      for (const item of siblings) item.groupId = groupId;
+    }
+    return items;
+  }
+
+  function saveAndShow(id, saved) {
     feedback.textContent = "";
     persist();
     const item = reminders.find(item => item.id === id);
     changeFilter(isPast(item, Date.now()) ? "history" : filter === "all" ? "all" : item.todo ? "todo" : "pending");
-    Array.from(cards.children).find(row => row.dataset.reminderId === id)?.scrollIntoView({ block:"nearest" });
-    syncNotifications(!item.todo);
-    if (!item.todo) syncCalendar(item.addToCalendar !== false);
+    Array.from(cards.children).find(row => row.dataset.reminderId === id ||
+      (item.groupId && row.dataset.groupId === item.groupId))
+      ?.scrollIntoView({ block:"nearest" });
+    const scheduled = (saved || [item]).filter(member => !member.todo);
+    syncNotifications(scheduled.length > 0);
+    if (scheduled.length) syncCalendar(scheduled.some(member => member.addToCalendar !== false));
   }
 
   function reminderId() {
@@ -2568,12 +2852,13 @@
       phrase.focus();
       return;
     }
-    const item = { ...(filter === "todo" ? {title:text,todo:true,urgent:false,location:"",repeat:"none"} : draft(text)), id:reminderId(), paused:false };
-    if (item.urgent && (!await allowAlarmAction() || phrase.value.trim() !== text)) return;
-    reminders.push(item);
+    const prepared = filter === "todo" ? [{title:text,todo:true,urgent:false,location:"",repeat:"none"}] : draftTasks(text);
+    const items = prepared.map(item => ({...item,id:reminderId(),paused:false}));
+    if (items.some(item => item.urgent) && (!await allowAlarmAction() || phrase.value.trim() !== text)) return;
+    reminders.push(...items);
     phrase.value = "";
     phrase.blur();
-    saveAndShow(item.id);
+    saveAndShow(items[0].id, items);
   });
 
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
