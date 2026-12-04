@@ -36,7 +36,7 @@ jobs:
           pnpm install --frozen-lockfile
           grep -Fq 'lang="en-US"' '提醒首页-demo.html'
           grep -Fq 'function englishSchedule' '提醒首页-demo.html'
-          grep -Fq 'background:#ffe3a6' '提醒首页-demo.html'
+          grep -Fq 'data-theme-option="wheat"' '提醒首页-demo.html'
           test "$(git hash-object ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png)" = 20afbeed5e6475504face89fae959ef3bf179007
           pnpm build:web
           test -s www/onboarding.html
