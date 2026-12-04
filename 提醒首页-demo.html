@@ -383,7 +383,7 @@
     "Location Required": "需要定位权限",
     "Location access is off, so Alert Me can’t get your local weather.": "当前没有定位权限，无法获取当地天气。",
     "Open Settings for Weather": "前往系统设置",
-    "No location, no weather": "无定位，无天气",
+    "No location for weather": "未开启定位",
     "Checking Weather…": "正在查询天气…",
     "Retry Weather": "重试天气",
     "Enable location for live weather. Opens Settings.": "开启定位，查看实时天气。打开系统设置。",
@@ -615,7 +615,7 @@
     currentWeather.hidden = weatherCredit.hidden = true;
     weatherButton.hidden = !(wantsWeather && (state === "denied" || state === "permissionRequired"));
     weatherButton.removeAttribute("aria-label");
-    weatherButton.textContent = tr(state === "denied" ? "No location, no weather" : "Enable Location");
+    weatherButton.textContent = tr(state === "denied" ? "No location for weather" : "Enable Location");
     if (state === "denied") {
       weatherButton.setAttribute("aria-label", tr("Enable location for live weather. Opens Settings."));
     }
