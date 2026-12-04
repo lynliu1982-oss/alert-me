@@ -14,6 +14,7 @@ JxQACcsAAnFAAJ4PaNMCYY4rwkUwBwsAAnFAAIywACsUAAn8bAbqkNoOQAIcAhoyOIwMQYPbTC6G4OAA
     const intro = document.querySelector('#intro');
     const play = document.querySelector('#play');
     const introBrand = document.querySelector('#intro-brand');
+    const onboarding = document.querySelector('#onboarding');
     const finalFrame = document.querySelector('#final-frame');
     const next = document.querySelector('#continue');
     let finished = false;
@@ -24,6 +25,7 @@ JxQACcsAAnFAAJ4PaNMCYY4rwkUwBwsAAnFAAIywACsUAAn8bAbqkNoOQAIcAhoyOIwMQYPbTC6G4OAA
       finalFrame.hidden = false;
       play.hidden = true;
       introBrand.classList.add('is-dark');
+      onboarding.classList.add('is-dark');
       intro.hidden = true;
       requestAnimationFrame(() => {
         finalFrame.getBoundingClientRect();
@@ -45,7 +47,9 @@ JxQACcsAAnFAAJ4PaNMCYY4rwkUwBwsAAnFAAIywACsUAAn8bAbqkNoOQAIcAhoyOIwMQYPbTC6G4OAA
     intro.addEventListener('error', showContinue);
     play.addEventListener('click', playIntro);
     intro.addEventListener('timeupdate', () => {
-      introBrand.classList.toggle('is-dark', intro.currentTime >= 2.5);
+      const dark = intro.currentTime >= 2.5;
+      introBrand.classList.toggle('is-dark', dark);
+      onboarding.classList.toggle('is-dark', dark);
     });
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) showContinue();
     else playIntro();

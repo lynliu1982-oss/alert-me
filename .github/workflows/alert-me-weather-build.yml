@@ -6,6 +6,7 @@ on:
       - .github/workflows/alert-me-weather-build.yml
       - ios/App/**
       - 提醒首页-demo.html
+      - assets/alertme-onboarding/**
 permissions:
   contents: read
 jobs:
