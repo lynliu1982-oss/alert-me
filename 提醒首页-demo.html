@@ -377,6 +377,8 @@
   const locale = localStorage.getItem(languageKey) === "zh-CN" ? "zh-CN" : "en-US";
   const translations = {
     "Weather": "天气",
+    "Calendar cleanup is pending.": "日历事件尚未删除，App 会重试。",
+    "Some deleted alarms could not be removed.": "部分已删除提醒的闹钟尚未取消，稍后会重试。"
     "Show weather next to date": "在日期旁显示天气",
     "Weather is unavailable in this build.": "当前测试版暂未开通实时天气。",
     "Enable Location": "开启定位",
@@ -913,20 +915,23 @@
     return { id:item.id, title:item.title, startsAt, location:item.location || "", repeat:item.repeat, repeatInterval:item.repeatInterval || 1 };
   }
 
-  async function syncCalendar(askPermission = false) {
+  async function syncCalendar(askPermission = false, removedReminder = null) {
     const bridge = window.shijiCalendar;
     if (!bridge) return;
     const version = ++calendarVersion;
     const events = reminders.filter(item => !item.todo && !item.example && item.addToCalendar !== false).map(calendarEvent)
       .filter(event => Number.isFinite(event.startsAt));
     try {
-      const { state } = await bridge.sync(events, askPermission);
+      const removed = removedReminder && !removedReminder.todo ? calendarEvent(removedReminder) : null;
+      const { state, cleanupPending } = await bridge.sync(events, askPermission, removed);
       if (version !== calendarVersion) return;
       const needsAccess = state === "permission" || state === "settings";
-      calendarAccess.hidden = !events.length || !needsAccess;
+      calendarAccess.hidden = (!events.length && !cleanupPending) || !needsAccess;
       calendarAccess.dataset.action = state === "settings" ? "settings" : "request";
       calendarAccess.textContent = state === "settings" ? tr("Open Calendar Settings") : tr("Enable Calendar Sync");
-      if (!events.length) {
+      if (cleanupPending) {
+        calendarStatus.textContent = tr("Calendar cleanup is pending.");
+      } else if (!events.length) {
         calendarStatus.textContent = "";
       } else if (needsAccess) {
         calendarStatus.textContent = tr("Allow full calendar access to sync reminders automatically.");
@@ -999,7 +1004,8 @@
         unsupported: "Alarms are unavailable on this OS version.",
         permission: tr("Allow alarm access in Settings."),
         exact: "Allow exact notifications to use alarms.",
-        partial: tr("Some alarms could not be scheduled.")
+        partial: tr("Some alarms could not be scheduled."),
+        cleanup: tr("Some deleted alarms could not be removed.")
       })[result.alarm];
       const notificationMessage = ({
         permission: tr("Allow notifications for AlterMe in Settings."),
@@ -1376,9 +1382,9 @@
         reminders = reminders.filter(reminder => reminder.id !== item.id);
         feedback.textContent = "";
         persist();
-        syncNotifications();
-        syncCalendar();
         render(item.id, ".title-button");
+        void syncNotifications();
+        void syncCalendar(false, item);
       });
       swipeArea.append(remove, card);
       attachSwipe(swipeArea, card, remove);

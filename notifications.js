@@ -79,7 +79,7 @@ async function sync(items, askPermission) {
         id: idBase + index,
         title: item.title,
         body: item.location ? "地点：" + item.location : "到提醒时间了",
-        extra: { at, exact },
+        extra: { reminderID: item.id, at, exact },
         foreground: true,
         isExactNotification: exact,
         schedule: { at: new Date(at), allowWhileIdle: true }
@@ -89,6 +89,7 @@ async function sync(items, askPermission) {
   const obsolete = pending.filter(current => {
     const desired = notifications[current.id - idBase];
     if (desired && current.title === desired.title && current.body === desired.body &&
+        current.extra?.reminderID === desired.extra.reminderID &&
         current.extra?.at === desired.extra.at && current.extra?.exact === desired.extra.exact) {
       unchanged.add(current.id);
       return false;
@@ -122,8 +123,8 @@ if (Capacitor.getPlatform() === "ios") {
   const calendar = registerPlugin("ShijiCalendar");
   let calendarQueue = Promise.resolve();
   window.shijiCalendar = {
-    sync(events, askPermission) {
-      const work = calendarQueue.then(() => calendar.sync({ events, askPermission }));
+    sync(events, askPermission, removed = null) {
+      const work = calendarQueue.then(() => calendar.sync({ events, askPermission, ...(removed ? { removed } : {}) }));
       calendarQueue = work.catch(() => {});
       return work;
     },

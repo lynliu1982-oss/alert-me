@@ -23,7 +23,9 @@ export async function syncAlarms(planned, active, askPermission) {
         })
       : { state: "unsupported", scheduled: [] };
     const state = result.state === "ready" && result.scheduled.length < desired.length ? "partial" : result.state;
-    return { scheduled: new Set(result.scheduled), state: desired.length ? state : null };
+    return { scheduled: new Set(result.scheduled), state: result.cleanupPending
+      ? (state === "permission" ? state : "cleanup")
+      : (desired.length ? state : null) };
   } catch (error) {
     console.error(error);
     return { scheduled: new Set(), state: desired.length ? "partial" : null };
