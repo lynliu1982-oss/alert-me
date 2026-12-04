@@ -1,0 +1,54 @@
+name: Check Alert Me external tester invitation link
+on:
+  push:
+    branches: [codex/alert-me-location-switch-release]
+    paths: ['.github/workflows/alert-me-testflight-invite-link.yml']
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Read the existing external invitations and public link
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          node --input-type=module <<'JS'
+          import { sign } from 'node:crypto';
+
+          const buildNumber = "47317787416";
+          const keyId = process.env.ASC_KEY_ID.match(/\b[A-Z0-9]{10}\b/)[0];
+          const issuer = process.env.ASC_ISSUER_ID.match(/\b[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\b/)[0];
+          let key = process.env.ASC_KEY_P8.trim().replaceAll('\\n', '\n');
+          if (!key.includes('BEGIN PRIVATE KEY')) key = Buffer.from(key, 'base64').toString();
+          const encode = value => Buffer.from(JSON.stringify(value)).toString('base64url');
+          function auth() {
+            const now = Math.floor(Date.now() / 1000);
+            const input = [encode({ alg: 'ES256', kid: keyId, typ: 'JWT' }),
+              encode({ iss: issuer, iat: now, exp: now + 120, aud: 'appstoreconnect-v1' })].join('.');
+            return input + '.' + sign('sha256', Buffer.from(input), {
+              key, dsaEncoding: 'ieee-p1363',
+            }).toString('base64url');
+          }
+          async function get(path) {
+            const res = await fetch('https://api.appstoreconnect.apple.com/v1/' + path, {
+              headers:{Authorization:'Bearer ' + auth()}, signal:AbortSignal.timeout(15000)
+            });
+            if (!res.ok) throw Error('App Store Connect HTTP ' + res.status);
+            return (await res.json()).data;
+          }
+          const groups = await get('betaGroups?' + new URLSearchParams({'filter[app]':'6841017711'}));
+          const group = groups.find(g => g.attributes.name === '测试' && g.attributes.isInternalGroup === false);
+          if (!group) throw Error('Requested external group is missing.');
+          const testers = await get('betaGroups/' + group.id + '/betaTesters?limit=200');
+          const attributes = group.attributes;
+          console.log('GROUP_INVITATION_RESULT ' + JSON.stringify({
+            publicLinkEnabled:attributes.publicLinkEnabled === true,
+            publicLink:attributes.publicLinkEnabled === true ? (attributes.publicLink || null) : null,
+            testerCount:testers.length,
+            testerStates:testers.map(t=>t.attributes.state || 'UNKNOWN')
+          }));
+          JS
