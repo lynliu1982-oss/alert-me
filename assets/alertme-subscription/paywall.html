@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en-US">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -14,8 +14,22 @@
     button:focus-visible, a:focus-visible { outline: 3px solid #fff8e8; outline-offset: 4px; }
     .screen {
       position: relative; isolation: isolate; overflow: hidden; container-type: inline-size;
-      width: min(100%, 36rem); min-height: 100svh; background: #38281a;
+      width: min(100vw, 56.25svh); aspect-ratio: 9 / 16; background: #38281a;
     }
+    .full, video, .backdrop { position: absolute; inset: 0; width: 100%; height: 100%; }
+    .backdrop { object-fit: fill; }
+    .reminder {
+      position: absolute; top: 42.0833%; left: 7.7778%; width: 84.321%;
+      border-radius: 5.45cqw; box-shadow: 0 2.2cqw 5cqw #140b0555;
+      transition: transform 430ms cubic-bezier(.2,.8,.2,1);
+    }
+    .actions {
+      position: absolute; inset-inline: 7.78%; bottom: 10.9%;
+      display: grid; opacity: 0; transform: translateY(2.2cqw);
+      transition: opacity 260ms ease 160ms, transform 300ms ease 160ms;
+    }
+    .settled .reminder { transform: translateY(-7cqw); }
+    .settled .actions { opacity: 1; transform: translateY(0); }
     .cta {
       display: grid; place-items: center; min-height: max(48px, 13cqw);
       padding: 0.7rem 1rem; border: 0; border-radius: 999px; cursor: pointer;
@@ -23,6 +37,7 @@
       text-decoration: none; font-weight: 750; font-size: clamp(1rem, 4.3cqw, 1.4rem);
       box-shadow: 0 8px 22px #120c0633;
     }
+    .play { position: absolute; bottom: 8%; inset-inline: 7.78%; }
     .paywall {
       display: flex; flex-direction: column; justify-content: center; gap: 5cqw;
       color: #fff4db; padding: 9cqw;
@@ -31,113 +46,119 @@
     .paywall img { width: 13cqw; border-radius: 3cqw; }
     .paywall h1 { margin: 0; font-size: 11cqw; letter-spacing: -.045em; line-height: 1; }
     .paywall p { margin: 0; font-size: clamp(1rem, 4.5cqw, 1.4rem); line-height: 1.5; }
-    .paywall { min-height: 100svh; justify-content:flex-start; padding:0; gap:0; }
-    .offer { flex:none; text-align:center; padding:max(9cqw, env(safe-area-inset-top)) 7.8cqw 6.5cqw; }
-    .offer-brand { display:flex; align-items:center; justify-content:center; gap:1.8cqw; margin-bottom:3.4cqw; font-size:clamp(.87rem,3.9cqw,1.08rem); font-weight:650; color:#f3dfc6; }
-    .offer-brand img { width:6.5cqw; height:6.5cqw; border-radius:1.8cqw; }
-    .offer h1 { font-size:clamp(1.2rem,5.8cqw,1.85rem); font-weight:650; line-height:1.2; }
-    .features { display:grid; gap:clamp(.62rem,2.6cqw,.92rem); max-width:25rem; padding:0; margin:clamp(.95rem,4.7cqw,1.6rem) auto; text-align:left; list-style:none; }
-    .features li { display:grid; grid-template-columns:1.5rem minmax(0,1fr); gap:.64rem; align-items:start; line-height:1.24; }
-    .features .check { display:grid; place-items:center; width:1.34rem; aspect-ratio:1; margin-top:.07rem; border-radius:50%; color:#ffda84; background:#ffce6540; font-size:.79rem; font-weight:800; }
-    .features strong { display:block; font-size:clamp(.9rem,4cqw,1.08rem); font-weight:690; }
-    .features small { display:block; color:#ecd6bd; font-size:clamp(.76rem,3.3cqw,.91rem); margin-top:.13rem; }
-    @media (max-height:650px) { .offer { padding-top:max(5cqw, env(safe-area-inset-top)); padding-bottom:4.5cqw; } .features { gap:.51rem; margin-block:.78rem; } }
-    .purchase { width:100%; min-height:max(58px,15cqw); color:#29190c; border:1px solid #ffe29a; background:linear-gradient(105deg,#ffdf79,#ffc044); font-size:clamp(1.12rem,5cqw,1.48rem); box-shadow:0 9px 26px #180d0955; }
+    .preview-label { color: #ffdc91; font-weight: 650; }
+    .back { align-self: start; color: inherit; text-underline-offset: .2em; padding-block: 10px; }
+    @media (prefers-reduced-motion: reduce) {
+      .reminder, .actions { transition: none; }
+    }
+  
+    .paywall { justify-content:flex-start; padding:0; gap:0; overflow-y:auto; }
+    .offer { flex:none; min-height:75%; display:flex; flex-direction:column; justify-content:center; text-align:center; padding:8cqw 7.1cqw 6cqw; }
+    .offer-brand { display:flex; align-items:center; justify-content:center; gap:2.1cqw; margin-bottom:3.4cqw; font-size:clamp(1.35rem,7.1cqw,2.1rem); font-weight:760; letter-spacing:-.035em; color:#fff4db; }
+    .brand-bell { display:grid; place-items:center; flex:none; width:clamp(1.95rem,8.4cqw,2.8rem); aspect-ratio:1; border-radius:26%; color:#3d2418; background:#f6ba2a; }
+    .brand-bell svg { width:65%; height:65%; transform-origin:50% 17%; }
+    .paywall:not([hidden]) .brand-bell svg { animation:brand-ring .68s ease-in-out .14s 3; }
+    @keyframes brand-ring { 0%,100% {transform:rotate(0)} 20% {transform:rotate(21deg)} 46% {transform:rotate(-19deg)} 71% {transform:rotate(12deg)} 88% {transform:rotate(-5deg)} }
+    @media (prefers-reduced-motion:reduce) { .paywall:not([hidden]) .brand-bell svg { animation:none; } }
+    .offer h1 { font-size:clamp(1.7rem,8.45cqw,2.7rem); font-weight:760; letter-spacing:-.04em; line-height:1.06; text-wrap:balance; }
+    .features { display:grid; gap:clamp(.52rem,2.3cqw,.76rem); max-width:25rem; padding:0; margin:clamp(.95rem,4.7cqw,1.6rem) auto; text-align:center; list-style:none; }
+    .features li { line-height:1.24; }
+    .features .check { display:grid; place-items:center; width:1.34rem; aspect-ratio:1; flex:none; border-radius:50%; color:#ffda84; background:#ffce6540; font-size:.79rem; font-weight:800; }
+    .features strong { display:inline-flex; align-items:center; justify-content:center; gap:.44rem; font-size:clamp(.83rem,3.7cqw,1rem); font-weight:690; }
+    .features small { display:block; color:#ecd6bd; font-size:clamp(.70rem,3.05cqw,.84rem); margin-top:.13rem; }
+    @media (max-height:650px) { .offer { padding-top:5cqw; padding-bottom:4.5cqw; } .features { gap:.51rem; margin-block:.78rem; } }
+    .purchase { width:100%; min-height:max(58px,15cqw); color:#29190c; border:1px solid #ffe29a; background:linear-gradient(105deg,#ffdf79,#ffc044); font-size:clamp(1.08rem,5.5cqw,1.55rem); box-shadow:0 9px 26px #180d0955; }
     .offer .purchase-note { margin:2.4cqw auto 0; color:#f0dec8; font-size:clamp(.78rem,3.25cqw,.95rem); }
     .offer .purchase-status { margin:3cqw auto 0; padding:2.6cqw 3cqw; max-width:27rem; border:1px solid #e4b76c67; border-radius:2.4cqw; color:#fff4df; background:#23160e44; font-size:clamp(.85rem,3.55cqw,1rem); }
 
-    .plans { flex:1; background:#fff8eb; color:#352418; padding:5cqw 8cqw max(4cqw,env(safe-area-inset-bottom)); border-radius:6cqw 6cqw 0 0; }
-    .plans h2 { margin:0 0 1.6cqw; font-size:clamp(1.02rem,5cqw,1.5rem); }
-    .plans p { color:#715845; font-size:.91rem; }
-    .plans summary,.back { min-height:44px; color:#69472c; cursor:pointer; padding-block:.7rem; text-underline-offset:.22em; }
-    .plans summary { font-size:.91rem; font-weight:650; text-decoration:underline; }
-    .plans a:focus-visible,.plans summary:focus-visible { outline-color:#69472c; }
-    .back { display:inline-flex; margin-top:.3rem; font-size:.86rem; }
-    .plans { display:flex; flex-direction:column; }
-    .footer-links { display:flex; flex-wrap:wrap; align-items:center; gap:0 .85rem; margin-top:auto; padding-top:.32rem; border-top:1px solid #e9d9c5; }
-    .footer-links a,.footer-links button { display:inline-flex; align-items:center; min-height:44px; padding:0; color:#69472c; font-size:.78rem; font-weight:620; text-decoration:underline; text-underline-offset:.2em; }
+    .plans { flex:none; min-height:25%; display:flex; flex-direction:column; background:#fffaf2; color:#352418; padding:.65cqw 6cqw max(1.05cqw,env(safe-area-inset-bottom)); border-radius:6cqw 6cqw 0 0; }
+    .plan-options { min-width:0; margin:0; padding:0; border:0; }
+    .plan-options legend { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+    .plan-row { display:grid; grid-template-columns:1.16rem minmax(0,1fr) auto; align-items:center; gap:clamp(.45rem,2.5cqw,1rem); min-height:clamp(34px,10cqw,48px); padding:.14rem 0; line-height:1.08; cursor:pointer; }
+    .plan-row + .plan-row { border-top:1px solid #f0e7db; }
+    .plan-row input { width:1.16rem; height:1.16rem; margin:0; accent-color:#80572e; color-scheme:light; }
+    .plan-row input:focus-visible { outline:2px solid #80572e; outline-offset:3px; }
+    .plan-row strong,.plan-row small { display:block; }
+    .plan-row strong { font-size:clamp(.82rem,3.9cqw,1.08rem); font-weight:650; }
+    .plan-row small { margin-top:.06rem; color:#715845; font-size:clamp(.65rem,2.75cqw,.79rem); }
+    .plan-row .plan-price { min-width:0; text-align:right; color:#463225; white-space:nowrap; }
+    .paywall .plan-terms { border-top:1px solid #e9d9c5; margin:.15rem 0 0; padding:.32rem 0 .05rem; color:#715845; text-align:center; }
+    .footer-links { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:0 .5rem; margin-top:auto; }
+    .footer-links a,.footer-links button { display:inline-flex; align-items:center; min-height:32px; padding:0; color:#69472c; text-decoration:underline; text-underline-offset:.2em; }
+    .paywall .plan-terms, .paywall .footer-links :is(a,button) { font-size:.6875rem; font-weight:400; line-height:1.35; -webkit-text-size-adjust:100%; text-size-adjust:100%; }
     .footer-links button { border:0; background:transparent; cursor:pointer; }
-    .footer-links a:focus-visible,.footer-links button:focus-visible { outline-color:#69472c; }
-    .restore-status { flex-basis:100%; padding-bottom:.45rem; }
+    .footer-links a:focus-visible,.footer-links button:focus-visible,.back:focus-visible { outline-color:#69472c; }
+    .restore-status { flex-basis:100%; padding-bottom:.45rem; color:#715845; font-size:.84rem; }
+    .paywall-back { display:grid; place-items:center; position:absolute; top:2.2cqw; right:3.5cqw; width:44px; height:44px; border-radius:50%; color:#fff4db; font-size:1.45rem; text-decoration:none; background:#fff4db16; }
 
+
+    @media (max-width:600px) {
+      .screen { width:100%; height:100vh; height:100dvh; aspect-ratio:auto; }
+    }
+    #intro { object-fit:fill; }
+    .intro-brand { position:absolute; z-index:2; pointer-events:none; inset:0 0 auto; height:14%; color:#2c2117; --brand-matte:#f4e9d7; transition:color .24s ease; }
+    .intro-brand::before { content:""; position:absolute; inset:0; background:var(--brand-matte); -webkit-mask-image:linear-gradient(to bottom,#000 0 67%,transparent 100%); mask-image:linear-gradient(to bottom,#000 0 67%,transparent 100%); }
+    .intro-brand.is-dark { color:#fff5e1; --brand-matte:#2b2019; }
+    .intro-wordmark { position:absolute; inset-inline-start:7.8%; top:max(32%,env(safe-area-inset-top)); display:flex; align-items:center; gap:2cqw; white-space:nowrap; font-size:clamp(1.2rem,6.1cqw,1.85rem); font-weight:760; letter-spacing:-.035em; }
+    .intro-wordmark .brand-bell { width:clamp(1.7rem,7.7cqw,2.5rem); }
+    .actions { bottom:max(8.5%,env(safe-area-inset-bottom)); }
+      .paywall-back { position:sticky; top:max(10px,env(safe-area-inset-top)); z-index:5; align-self:flex-end; flex:0 0 44px; float:right; margin:10px 10px -54px 0; border:1px solid #fff4db55; cursor:pointer; background:#2b1d17db; }
+    .paywall .offer { clear:none; }
   </style>
 </head>
 <body>
   <main class="screen">
-    <section id="paywall" class="paywall" aria-labelledby="paywall-title">
+    <section id="paywall" class="full paywall" aria-labelledby="paywall-title">
+      <a class="paywall-back" href="./index.html" aria-label="Close subscription">×</a>
       <div class="offer">
-        <div class="offer-brand"><img src="data:image/png;base64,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" alt=""> Alert Me</div>
-        <h1 id="paywall-title" tabindex="-1">Never forget a thing.</h1>
+        <div class="offer-brand"><span class="brand-bell" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.35" stroke-linecap="round" stroke-linejoin="round"><path d="M16 5a8 8 0 0 0-8 8c0 5-1.5 6.5-4 9 0 1.5 4 2.5 12 2.5s12-1 12-2.5c-2.5-2.5-4-4-4-9a8 8 0 0 0-8-8Zm0-2v2m-3 23a4 4 0 0 0 6 0"/></svg></span>Alert Me</div>
+        <h1 id="paywall-title" tabindex="-1">Never forget anything.</h1>
         <ul class="features" aria-label="What Alert Me can do">
-          <li><span class="check" aria-hidden="true">✓</span><span><strong>Remind me at an exact time</strong><small>At 8:45 tomorrow morning.</small></span></li>
-          <li><span class="check" aria-hidden="true">✓</span><span><strong>Set a custom interval</strong><small>In 50 days or every 45 days.</small></span></li>
-          <li><span class="check" aria-hidden="true">✓</span><span><strong>Create reminders by voice</strong><small>Say what to remember and when.</small></span></li>
-          <li><span class="check" aria-hidden="true">✓</span><span><strong>Make a to-do list</strong><small>Add tasks and check them off.</small></span></li>
+          <li><strong><span class="check" aria-hidden="true">✓</span>Remind me at an exact time</strong><small>At 8:45 tomorrow morning.</small></li>
+          <li><strong><span class="check" aria-hidden="true">✓</span>Set a custom interval</strong><small>In 50 days or every 45 days.</small></li>
+          <li><strong><span class="check" aria-hidden="true">✓</span>Create reminders by voice</strong><small>Say what to remember and when.</small></li>
+          <li><strong><span class="check" aria-hidden="true">✓</span>Make a to-do list</strong><small>Add tasks and check them off.</small></li>
         </ul>
-        <button id="purchase-continue" class="cta purchase" type="button" aria-describedby="purchase-note">Continue</button>
-        <p class="purchase-note" id="purchase-note">Apple App Store subscription</p>
+        <button id="purchase-continue" class="cta purchase" type="button" aria-describedby="purchase-note">Start Free Trial</button>
+        <p class="purchase-note" id="purchase-note">7-day free trial</p>
         <p class="purchase-status" id="purchase-status" role="status" hidden></p>
       </div>
       <div class="plans">
-        <h2>Subscription</h2>
-        <details><summary>View plans</summary><p>Plans and pricing are unavailable in this version.</p></details>
-        <div><a class="back" href="./index.html">Back to Alert Me</a></div>
+        <fieldset class="plan-options" aria-describedby="plan-terms">
+          <legend>Subscription plans</legend>
+          <label class="plan-row">
+            <input type="radio" name="plan" value="annual" checked>
+            <span><strong>Annual</strong><small>Billed yearly</small></span>
+            <span class="plan-price"><strong aria-label="Price unavailable">—</strong><small>per year</small></span>
+          </label>
+          <label class="plan-row">
+            <input type="radio" name="plan" value="weekly">
+            <span><strong>Weekly</strong><small>Billed weekly</small></span>
+            <span class="plan-price"><strong aria-label="Price unavailable">—</strong><small>per week</small></span>
+          </label>
+        </fieldset>
+        <p class="plan-terms" id="plan-terms">Pricing and any eligible offers are shown when iPhone purchases are available. Auto-renewing subscriptions can be managed in your Apple Account settings.</p>
         <nav class="footer-links" aria-label="Subscription support and legal">
           <button id="restore-purchases" type="button">Restore Purchases</button>
           <a href="./privacy.html">Privacy Policy</a>
-          <a href="https://www.apple.com/legal/internet-services/itunes/dev/stdeula/">Terms of Use</a>
+          <a target="_blank" rel="noopener noreferrer" href="https://www.apple.com/legal/internet-services/itunes/dev/stdeula/">Terms of Use</a>
           <p class="restore-status" id="restore-status" role="status" hidden></p>
         </nav>
       </div>
     </section>
-  </main>
-  <script>
-    const chinese = localStorage.getItem("alterme-language-v1") === "zh-CN";
-    const translations = {
-      "Alert Me · Subscription": "Alert Me · 订阅",
-      "Never forget a thing.": "再也不怕忘事。",
-      "What Alert Me can do": "Alert Me 的功能",
-      "Remind me at an exact time": "在指定时间提醒",
-      "At 8:45 tomorrow morning.": "比如明早 8 点 45 分。",
-      "Set a custom interval": "自定义提醒周期",
-      "In 50 days or every 45 days.": "比如 50 天后，或每隔 45 天。",
-      "Create reminders by voice": "用语音创建提醒",
-      "Say what to remember and when.": "说出要提醒的事和时间。",
-      "Make a to-do list": "创建待办清单",
-      "Add tasks and check them off.": "添加任务，完成后直接打勾。",
-      "Continue": "继续",
-      "Apple App Store subscription": "Apple App Store 订阅",
-      "Subscription": "订阅",
-      "View plans": "查看方案",
-      "Plans and pricing are unavailable in this version.": "当前版本暂未提供订阅方案和价格。",
-      "Back to Alert Me": "返回 Alert Me",
-      "Subscription support and legal": "订阅帮助与法律条款",
-      "Restore Purchases": "恢复购买",
-      "Privacy Policy": "隐私政策",
-      "Terms of Use": "使用条款",
-      "Subscriptions are unavailable in this version.": "当前版本暂未开放订阅。",
-      "Purchase restoration is unavailable in this version.": "当前版本暂未开放恢复购买。"
-    };
-    const tr = text => chinese && Object.hasOwn(translations, text) ? translations[text] : text;
-    if (chinese) {
-      document.documentElement.lang = "zh-CN";
-      document.title = tr(document.title);
-      const labels = document.querySelectorAll("h1, h2, strong, small, button, a, summary, p");
-      for (const label of labels) label.textContent = tr(label.textContent);
-      for (const node of document.querySelectorAll("[aria-label]")) {
-        node.setAttribute("aria-label", tr(node.getAttribute("aria-label")));
-      }
-    }
-    for (const [action, status, text] of [
-      ["purchase-continue", "purchase-status", "Subscriptions are unavailable in this version."],
-      ["restore-purchases", "restore-status", "Purchase restoration is unavailable in this version."]
-    ]) {
-      document.getElementById(action).addEventListener("click", () => {
-        const message = document.getElementById(status);
-        message.textContent = tr(text);
-        message.hidden = false;
-      });
-    }
-  </script>
+</main>
+<script>
+  const actions = [
+    ["purchase-continue", "purchase-status", "Subscriptions are unavailable in this version."],
+    ["restore-purchases", "restore-status", "Purchase restoration is unavailable in this version."]
+  ];
+  for (const [button, status, message] of actions) {
+    document.getElementById(button).addEventListener("click", () => {
+      const notice = document.getElementById(status);
+      notice.textContent = message;
+      notice.hidden = false;
+    });
+  }
+</script>
 </body>
 </html>
