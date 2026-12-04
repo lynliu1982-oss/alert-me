@@ -150,7 +150,16 @@
 
   .header-actions,.date-row{display:flex;align-items:center;gap:6px}
   .header-action{padding:7px 8px;background:var(--control);border-color:var(--header-control-line,var(--selected-line));white-space:nowrap}
-  #open-settings{display:grid;place-items:center;min-width:44px;min-height:44px;padding:0;color:var(--accent)}
+  .header-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .header-actions .header-action{display:grid;place-items:center;min-inline-size:44px;block-size:44px}
+  #open-settings{padding:0;color:var(--accent)}
+  .repeat select{-webkit-tap-highlight-color:transparent}
+  .repeat select:focus{outline:none}
+  .weather-settings-status{margin:7px 0 0;color:var(--muted);font-size:12px}
+  .repeat select:focus-visible{text-decoration:underline;text-underline-offset:3px}
+  .filters .filter{touch-action:pan-y;user-select:none;-webkit-user-select:none;cursor:grab}
+  .filters .filter[data-dragging]{opacity:.55;cursor:grabbing}
+  .filters .filter[data-drop-target]{box-shadow:inset 0 -2px var(--accent)}
   .settings-group{margin:14px 0 0;padding:0;border:0;min-inline-size:0}
   .settings-group legend{padding:0;font-weight:650;color:var(--ink)}
   .settings-language{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:8px}
@@ -161,6 +170,15 @@
   .settings-switch-row input:checked::after{inset-inline-start:20px}
   .date-row{justify-content:space-between;margin-bottom:8px}
   .date-row .manual-add{min-height:36px}
+  .date-row{flex-wrap:wrap}
+  .date-weather,.current-weather,.weather-button{display:inline-flex;align-items:center;gap:4px}
+  .date-weather{flex-wrap:wrap;column-gap:8px}
+  .weather-button{border:0;background:none;padding:0 2px;min-height:36px;color:var(--accent);font:inherit;font-size:12px;font-weight:650}
+  .current-weather{font-size:13px;font-weight:650;color:var(--accent);white-space:nowrap}
+  .current-weather .weather-icon{width:17px;height:17px;object-fit:contain}
+  .weather-credit{display:inline-flex;align-items:center;min-height:28px}
+  .weather-credit img{width:auto;height:12px}
+  .date-weather [hidden]{display:none}
   .filters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:100%;gap:clamp(4px,1.3vw,8px)}
   .filters .filter{min-block-size:44px;padding:0 2px;font-size:clamp(11px,3.15vw,14px)}
   .schedule-settings{display:grid;gap:4px}
@@ -170,7 +188,7 @@
   .schedule-icon{display:grid;place-items:center;width:19px;height:19px;flex:none;color:var(--schedule-primary)}
   .schedule-row + .schedule-row .schedule-icon{color:var(--schedule-secondary)}
   .schedule-icon svg{width:16px;height:16px}
-  :root{--header:#ffe3a6;--sky:#fffdf3;--sun:#fff4d7;--haze:#fbe5a8;--base:#f3ce7c;--dock:#f3ce7ce8;--brand:#f8d58a;--brand-ink:#684420;--control:#fff9e9;--field:#fff;--surface:#fffdfa;--tint:#fbefdc;--hover:#f8e6cd;--selected:#f9e2ad;--selected-ink:#573820;--selected-line:#d9b66a;--controls-line:#e4d5c2;--completed:#f9efe3;--completed-ink:#79685a;--on-accent:#fff;--focus-bg:#fff6e8;--shadow:#81502125;--backdrop:#452a1b80;--schedule-primary:#9b632b;--schedule-secondary:#4e7953}
+  :root{--header:#ffedc2;--sky:#fffefa;--sun:#fff9ed;--haze:#fff1d4;--base:#f9e5b4;--dock:#f9e5b4e8;--brand:#f8d58a;--brand-ink:#684420;--control:#fff9e9;--field:#fff;--surface:#fffdfa;--tint:#fbefdc;--hover:#f8e6cd;--selected:#f9e2ad;--selected-ink:#573820;--selected-line:#d9b66a;--controls-line:#e4d5c2;--completed:#f9efe3;--completed-ink:#79685a;--on-accent:#fff;--focus-bg:#fff6e8;--shadow:#81502125;--backdrop:#452a1b80;--schedule-primary:#9b632b;--schedule-secondary:#4e7953}
   :root[data-theme="cyberpunk"]{
     --paper:#171629;--ink:#faf3ff;--muted:#d2c4e4;--line:#514766;--accent:#ffbcf6;--red:#912c61;--card:#221d39;--schedule-primary:#e8aafa;--schedule-secondary:#87e4e5;
     --header:#17132d;--sky:#3c235b;--sun:#321d50;--haze:#1f1b3b;--base:#101129;--dock:#101129e8;--brand:#392252;--brand-ink:#ffd0f8;--control:#29223f;--field:#161629;--surface:#1e1c33;--tint:#272441;--hover:#322942;--selected:#624070;--selected-ink:#ffe4fb;--selected-line:#f2a5ec;--controls-line:#5d5073;--completed:#242135;--completed-ink:#c0b7d0;--on-accent:#21132d;--focus-bg:#39254b;--shadow:#08071960;--backdrop:#0a091bb0;color-scheme:dark;
@@ -219,7 +237,15 @@
         <button class="filter" type="button" data-filter="history" aria-pressed="false">Completed<span class="tab-badge" hidden></span></button>
       </div>
     </div>
-    <div class="date-row"><time class="header-date" id="header-date"></time><button class="manual-add" id="manual-add" type="button"><span aria-hidden="true">＋</span>Add Manually</button></div>
+    <div class="date-row">
+      <div class="date-weather">
+        <time class="header-date" id="header-date"></time>
+        <button class="weather-button" id="weather-button" type="button" hidden>Weather</button>
+        <span class="current-weather" id="current-weather" role="status" hidden><img class="weather-icon" alt="" hidden><span></span></span>
+        <a class="weather-credit" id="weather-credit" target="_blank" rel="noopener noreferrer" hidden><img alt="Apple Weather"></a>
+      </div>
+      <button class="manual-add" id="manual-add" type="button"><span aria-hidden="true">＋</span>Add Manually</button>
+    </div>
     <div class="waterfall" id="cards"></div>
   </main>
 </div>
@@ -327,6 +353,11 @@
       </div>
     </fieldset>
     <fieldset class="settings-group">
+      <legend>Weather</legend>
+      <label class="settings-switch-row"><span>Show weather next to date</span><input id="weather-setting" type="checkbox" role="switch" disabled></label>
+      <p class="weather-settings-status" id="weather-build-status">Weather is unavailable in this build.</p>
+    </fieldset>
+    <fieldset class="settings-group">
       <legend>New reminders</legend>
       <label class="settings-switch-row"><span>Add to Calendar by default</span><input type="checkbox" role="switch" data-reminder-default="calendar"></label>
       <label class="settings-switch-row"><span>Set an alarm by default</span><input type="checkbox" role="switch" data-reminder-default="alarm"></label>
@@ -338,6 +369,14 @@
   const onboardingKey = "alterme-onboarding-v1";
   const locale = localStorage.getItem(languageKey) === "zh-CN" ? "zh-CN" : "en-US";
   const translations = {
+    "Weather": "天气",
+    "Show weather next to date": "在日期旁显示天气",
+    "Weather is unavailable in this build.": "当前测试版暂未开通实时天气。",
+    "Enable Location": "开启定位",
+    "Enable location for live weather": "开启定位，查看实时天气",
+    "Checking Weather…": "正在查询天气…",
+    "Retry Weather": "重试天气",
+    "Enable location for live weather. Opens Settings.": "开启定位，查看实时天气。打开系统设置。",
   "Filter reminders": "筛选提醒",
   "All": "全部",
   "Upcoming": "待提醒",
@@ -535,10 +574,162 @@
   const today = dateFormat.format(new Date());
   const headerDate = document.querySelector("#header-date");
   const headerDateFormat = new Intl.DateTimeFormat(locale, { timeZone, month:"short", day:"numeric", weekday:"short" });
+  const weather = window.Capacitor?.getPlatform() === "ios" &&
+    localStorage.getItem(onboardingKey) && location.hash !== "#subscribe"
+    ? window.Capacitor.Plugins?.ShijiWeather
+    : undefined;
+  const weatherSetting = document.querySelector("#weather-setting");
+  const weatherKey = "alterme-weather-visible-v1";
+  weatherSetting.disabled = !weather;
+  weatherSetting.checked = Boolean(weather) && localStorage.getItem(weatherKey) !== "off";
+  document.querySelector("#weather-build-status").hidden = Boolean(weather);
+  const weatherButton = document.querySelector("#weather-button");
+  const currentWeather = document.querySelector("#current-weather");
+  const weatherIcon = currentWeather.querySelector("img");
+  const weatherTemperature = currentWeather.querySelector("span");
+  const weatherCredit = document.querySelector("#weather-credit");
+  const weatherMark = weatherCredit.querySelector("img");
+  const weatherRefreshInterval = 15 * 60 * 1000;
+  let weatherState;
+  let weatherBusy = false;
+  let lastWeatherAttempt = 0;
+
+  async function refreshWeather(requestPermission = false) {
+    if (!weather || !weatherSetting.checked || weatherBusy || document.visibilityState !== "visible") return;
+    if (!requestPermission && Date.now() - lastWeatherAttempt < weatherRefreshInterval) return;
+    weatherBusy = true;
+    weatherButton.disabled = true;
+    weatherButton.textContent = tr("Checking Weather…");
+    let result;
+    try {
+      result = await weather.getCurrent({ requestPermission });
+    } catch {
+      result = { state: "unavailable" };
+    } finally {
+      weatherBusy = false;
+      weatherButton.disabled = false;
+      lastWeatherAttempt = Date.now();
+    }
+
+    if (!weatherSetting.checked) return;
+    weatherState = result.state;
+    currentWeather.hidden = weatherState !== "ready";
+    weatherCredit.hidden = currentWeather.hidden;
+    weatherButton.hidden = weatherState === "ready" || weatherState === "unsupported";
+    weatherButton.removeAttribute("aria-label");
+
+    if (weatherState === "ready") {
+      weatherTemperature.textContent = result.temperature;
+      weatherIcon.hidden = !result.icon;
+      if (result.icon) weatherIcon.src = result.icon;
+      weatherIcon.alt = result.condition;
+      weatherCredit.href = result.legalURL;
+      weatherMark.src = result.markURL;
+      return;
+    }
+
+    if (weatherState === "denied") {
+      weatherButton.textContent = tr("Enable location for live weather");
+      weatherButton.setAttribute("aria-label", tr("Enable location for live weather. Opens Settings."));
+    } else {
+      weatherButton.textContent = tr(weatherState === "permissionRequired" ? "Enable Location" : "Retry Weather");
+    }
+  }
+
+  if (weather) {
+    weatherSetting.addEventListener("change", () => {
+      localStorage.setItem(weatherKey, weatherSetting.checked ? "on" : "off");
+      weatherButton.hidden = currentWeather.hidden = weatherCredit.hidden = true;
+      lastWeatherAttempt = 0;
+      if (weatherSetting.checked) void refreshWeather();
+    });
+    weatherButton.addEventListener("click", () => {
+      if (weatherState === "denied") {
+        lastWeatherAttempt = 0;
+        void weather.openSettings().catch(() => {});
+      } else {
+        void refreshWeather(true);
+      }
+    });
+    document.addEventListener("visibilitychange", () => void refreshWeather());
+    setInterval(() => void refreshWeather(), weatherRefreshInterval);
+    void refreshWeather();
+  }
   const recurrence = { none:tr("Does Not Repeat"), day:tr("Daily"), week:tr("Weekly"), month:tr("Monthly"), year:tr("Yearly") };
   const storageKey = "shiji-home-demo-v1";
   const cards = document.querySelector("#cards");
   const filterButtons = [...document.querySelectorAll("[data-filter]")];
+  const filterBar = document.querySelector(".filters");
+  const filterOrderKey = "alertme-filter-order-v1";
+
+  function loadFilterOrder() {
+    try {
+      const order = JSON.parse(localStorage.getItem(filterOrderKey));
+      if (!Array.isArray(order) || order.length !== filterButtons.length || new Set(order).size !== order.length) return;
+      const byKey = new Map(filterButtons.map(button => [button.dataset.filter, button]));
+      if (order.every(key => byKey.has(key))) filterBar.append(...order.map(key => byKey.get(key)));
+    } catch {}
+  }
+
+  function moveFilter(button, target) {
+    if (!target || button === target) return;
+    const buttons = [...filterBar.children];
+    const movingRight = buttons.indexOf(button) < buttons.indexOf(target);
+    filterBar.insertBefore(button, movingRight ? target.nextSibling : target);
+    localStorage.setItem(filterOrderKey, JSON.stringify([...filterBar.children].map(item => item.dataset.filter)));
+  }
+
+  loadFilterOrder();
+  let tabDrag;
+  let suppressTabClick = false;
+  filterBar.addEventListener("pointerdown", event => {
+    const button = event.target.closest("[data-filter]");
+    if (!button || !event.isPrimary || event.button !== 0) return;
+    tabDrag = { id:event.pointerId, button, x:event.clientX, target:button };
+  });
+  filterBar.addEventListener("pointermove", event => {
+    if (!tabDrag || event.pointerId !== tabDrag.id) return;
+    if (!tabDrag.active) {
+      if (Math.abs(event.clientX - tabDrag.x) < 8) return;
+      tabDrag.active = true;
+      tabDrag.button.dataset.dragging = "";
+      filterBar.setPointerCapture(event.pointerId);
+    }
+    const buttons = [...filterBar.children];
+    const target = buttons.find(button => {
+      const box = button.getBoundingClientRect();
+      return event.clientX < box.right;
+    }) ?? buttons.at(-1);
+    delete tabDrag.target.dataset.dropTarget;
+    tabDrag.target = target;
+    if (target !== tabDrag.button) target.dataset.dropTarget = "";
+  });
+  function finishTabDrag(event, commit) {
+    if (!tabDrag || event.pointerId !== tabDrag.id) return;
+    const { button, target, active } = tabDrag;
+    tabDrag = undefined;
+    delete button.dataset.dragging;
+    delete target.dataset.dropTarget;
+    if (!active || !commit) return;
+    suppressTabClick = true;
+    setTimeout(() => { suppressTabClick = false; }, 250);
+    moveFilter(button, target);
+  }
+  window.addEventListener("pointerup", event => finishTabDrag(event, true));
+  window.addEventListener("pointercancel", event => finishTabDrag(event, false));
+  filterBar.addEventListener("click", event => {
+    if (!suppressTabClick || event.detail === 0) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    suppressTabClick = false;
+  }, true);
+  filterBar.addEventListener("keydown", event => {
+    const button = event.target.closest("[data-filter]");
+    if (!button || !event.shiftKey || !["ArrowLeft","ArrowRight"].includes(event.key)) return;
+    event.preventDefault();
+    moveFilter(button, event.key === "ArrowLeft" ? button.previousElementSibling : button.nextElementSibling);
+    button.focus({ preventScroll:true });
+  });
   const dialog = document.querySelector("#editor");
   const timingDialog = document.querySelector("#timing-dialog");
   const timingPresets = timingDialog.querySelectorAll("[data-minutes]");
