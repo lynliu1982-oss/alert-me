@@ -1,0 +1,69 @@
+name: Check Alert Me TestFlight availability
+on:
+  push:
+    branches: [codex/alert-me-location-switch-release]
+    paths: ['.github/workflows/alert-me-testflight-availability.yml']
+permissions:
+  contents: read
+jobs:
+  availability:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Read both builds and their test groups
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          node --input-type=module <<'JS'
+          import { sign } from 'node:crypto';
+
+          const keyId = process.env.ASC_KEY_ID.match(/\b[A-Z0-9]{10}\b/)[0];
+          const issuer = process.env.ASC_ISSUER_ID.match(/\b[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\b/)[0];
+          let key = process.env.ASC_KEY_P8.trim().replaceAll('\\n', '\n');
+          if (!key.includes('BEGIN PRIVATE KEY')) key = Buffer.from(key, 'base64').toString();
+          const encode = value => Buffer.from(JSON.stringify(value)).toString('base64url');
+          function auth() {
+            const now = Math.floor(Date.now() / 1000);
+            const input = [encode({ alg: 'ES256', kid: keyId, typ: 'JWT' }),
+              encode({ iss: issuer, iat: now, exp: now + 120, aud: 'appstoreconnect-v1' })].join('.');
+            return input + '.' + sign('sha256', Buffer.from(input), {
+              key, dsaEncoding: 'ieee-p1363',
+            }).toString('base64url');
+          }
+
+          async function api(path, method = 'GET', data) {
+            const response = await fetch('https://api.appstoreconnect.apple.com/v1/' + path, {
+              method, headers:{Authorization:'Bearer ' + auth(), 'Content-Type':'application/json'},
+              body: data === undefined ? undefined : JSON.stringify({data}),
+              signal:AbortSignal.timeout(15000)
+            });
+            if (response.status === 204) return null;
+            const body = await response.json();
+            if (!response.ok) {
+              const errors = (body.errors || []).map(e => [e.code, e.title, e.detail].filter(Boolean).join(': '));
+              throw Error(method + ' ' + path.split('/')[0] + ' returned ' + response.status + ' ' + errors.join(' | '));
+            }
+            return body.data;
+          }
+
+          const app = '6841017711';
+          const groups = await api('betaGroups?' + new URLSearchParams({'filter[app]':app}));
+          const versions = ['47332425544','47349041667'];
+          const relevant = groups.filter(g => g.attributes.name === '测试' || g.attributes.isInternalGroup);
+          const appBuilds = await api('builds?' + new URLSearchParams({'filter[app]':app,'filter[version]':versions.join(',')}));
+          for (const b of appBuilds) {
+            const detail = (await api('builds/' + b.id + '/buildBetaDetail')).attributes;
+            console.log('BUILD_STATE ' + JSON.stringify({version:b.attributes.version, processing:b.attributes.processingState, expired:b.attributes.expired, minimumOS:b.attributes.minOsVersion, internal:detail.internalBuildState, external:detail.externalBuildState, autoNotify:detail.autoNotifyEnabled}));
+            const review = await api('builds/' + b.id + '/betaAppReviewSubmission').catch(() => null);
+            if (review) console.log('REVIEW_STATE ' + JSON.stringify({version:b.attributes.version,state:review.attributes.betaReviewState}));
+          }
+          for (const group of relevant) {
+            const path = 'betaGroups/' + group.id;
+            const [members, builds] = await Promise.all([api(path + '/betaTesters?limit=200'),api(path + '/builds?limit=200')]);
+            const states = {};
+            for (const m of members) { const state = m.attributes.state || 'unknown'; states[state] = (states[state] || 0) + 1; }
+            console.log('GROUP_STATE ' + JSON.stringify({group:group.attributes.name, internal:group.attributes.isInternalGroup, allBuilds:group.attributes.hasAccessToAllBuilds, publicLinkEnabled:group.attributes.publicLinkEnabled, members:members.length, memberStates:states, versions:builds.map(b => b.attributes.version).filter(v => versions.includes(v))}));
+          }
+          JS
