@@ -466,6 +466,7 @@
   "To-do": "待办",
   "Paused": "已暂停",
   "Add Alarm": "添加至闹钟",
+  "Alarm Added": "已添加闹钟",
   "Remove Alarm": "取消闹钟",
   "Set Alarm": "设为闹钟",
   "Convert to Reminder": "设为提醒",
@@ -1302,7 +1303,7 @@
         toggle.type = "button";
         const icon = element("span", "alarm-icon");
         icon.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M5 3 2 6m17-3 3 3M6 19l-2 2m14-2 2 2"/></svg>';
-        toggle.append(icon, element("span", "", tr("Add Alarm")));
+        toggle.append(icon, element("span", "", tr(item.urgent ? "Alarm Added" : "Add Alarm")));
         toggle.setAttribute("role", "switch");
         toggle.setAttribute("aria-label", item.title + " · Alarm");
         toggle.title = item.urgent ? tr("Remove Alarm") : tr("Set Alarm");
