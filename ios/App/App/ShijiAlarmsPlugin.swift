@@ -79,10 +79,13 @@ private struct ShijiAlarmMetadata: AlarmMetadata {}
 @available(iOS 26.0, *)
 @MainActor
 private enum ShijiAlarmScheduler {
+    private static let defaultSound = "WarmMallet15s.caf"
+
     struct Entry: Codable {
         let uuid: UUID
         let revision: String
         let at: Double
+        let sound: String?
     }
 
     static func sync(_ planned: [JSObject], active: Set<String>, ask: Bool) async throws -> JSObject {
@@ -99,7 +102,10 @@ private enum ShijiAlarmScheduler {
             }
         }
         let obsolete = entries.filter { id, entry in
-            desired[id] != entry.revision && (entry.at > now || !active.contains(entry.revision))
+            if entry.at > now {
+                return desired[id] != entry.revision || entry.sound != defaultSound
+            }
+            return desired[id] != entry.revision && !active.contains(entry.revision)
         }
         var state = manager.authorizationState
         if state == .notDetermined && ask && !planned.isEmpty {
@@ -133,12 +139,12 @@ private enum ShijiAlarmScheduler {
                   let at = item["at"] as? Double,
                   let title = item["title"] as? String,
                   at > now else { continue }
-            if let entry = entries[id], entry.revision != revision {
+            if let entry = entries[id], entry.revision != revision || entry.sound != defaultSound {
                 failed = true
                 continue
             }
             if entries[id] == nil {
-                let entry = Entry(uuid: UUID(), revision: revision, at: at)
+                let entry = Entry(uuid: UUID(), revision: revision, at: at, sound: defaultSound)
                 let presentation = AlarmPresentation.Alert(
                     title: LocalizedStringResource(stringLiteral: title),
                     stopButton: AlarmButton(text: "Stop", textColor: .white, systemImageName: "stop.fill")
@@ -150,7 +156,8 @@ private enum ShijiAlarmScheduler {
                 )
                 let configuration = AlarmManager.AlarmConfiguration(
                     schedule: .fixed(Date(timeIntervalSince1970: at / 1000)),
-                    attributes: attributes
+                    attributes: attributes,
+                    sound: .named(defaultSound)
                 )
                 // Save the identifier before scheduling so a subsequent launch can reconcile it.
                 entries[id] = entry
