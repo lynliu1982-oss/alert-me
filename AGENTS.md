@@ -54,3 +54,9 @@
 - 分支：codex/alert-me-weather-testflight；提交：5929531（仅改 ios/App/App/ShijiAlarmsPlugin.swift：同步到系统日历的事件加上 EKAlarm(relativeOffset: 0)，在提醒时间响；未变事件判定也要求该提醒在位，旧构建写过的无提醒事件下次同步时补上提醒）。运行 head SHA 已核对与 5929531 一致。
 - 构建 47655974129，2026-12-06 21:40 上传，VALID，已进外部组「测试」；beta 审核已 APPROVED，外部测试者可直接安装，无需等待。运行：https://github.com/lynliu1982-oss/alert-me/actions/runs/47655974129（release + verify-processing 全绿，约 6 分钟）。仓库已公开，本轮走公开仓库免费额度。
 - 待真机验证：打开 App 让它同步一次，再到系统日历里打开同步过去的事件，核对提醒显示「开始时」且到提醒时间会响；旧版同步过的事件在下次同步后也要补上提醒。提醒只在 App 下次日历同步后出现，打开 App 即触发同步。
+
+### 2026-12-06 权限提示加粗可点设置（构建 47659922036）
+- 分支：codex/alert-me-weather-testflight；提交：b359c66（通知与闹钟的权限提示改成「无法正常提醒，请在系统设置中允许 RemindMe …」，底色明显突出，点按跳到系统设置；天气/定位提示不动）。
+- 构建 47659922036，2026-12-06 22:21 上传，VALID，已进外部组「测试」；beta 审核已 APPROVED，外部测试者可直接安装，无需等待。运行：https://github.com/lynliu1982-oss/alert-me/actions/runs/47659922036（release + verify-processing 全绿）。仓库已公开，本轮走公开仓库免费额度。
+- 待真机验证：拒掉通知权限后，顶部状态行显示底色明显的「无法正常提醒，请在系统设置中允许 RemindMe 通知」，点按跳到系统设置；闹钟权限提示同样措辞与底色；天气/定位提示保持原样不突出。
+- 更正：84c5849 记录里写的每条提醒旁「已设/未设」标签已于 2026-12-06 14:22 被提交 242c868（Keep alarm toggles steady without inline success badges）拿掉，当前版本里没有该标签；84c5849 与 47651437368 两节记录中关于「已设」即时显示、「已设 x/y」、状态行「系统闹钟已设 N 个」的待验证项已过时，以本轮的顶部状态行提示为准。notifications.js 仍算 alarmByItem，但页面不再渲染。
