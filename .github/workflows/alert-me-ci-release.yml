@@ -1,4 +1,4 @@
-name: Alert Me CI release to TestFlight
+name: Remind Me CI release to TestFlight
 on:
   push:
     branches: [codex/alert-me-weather-testflight]
@@ -86,7 +86,8 @@ jobs:
           grep -Fq 'ShijiWeather' "$app/public/index.html"
           grep -Fq 'weather-setting' "$app/public/index.html"
           grep -Fq 'alarm-addition-records' "$app/public/index.html"
-          printf 'Alert Me %s · build %s\n' "$display_version" "$GITHUB_RUN_ID" >> "$GITHUB_STEP_SUMMARY"
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleDisplayName' "$app/Info.plist")" = 'Remind Me'
+          printf 'Remind Me %s · build %s\n' "$display_version" "$GITHUB_RUN_ID" >> "$GITHUB_STEP_SUMMARY"
           /usr/libexec/PlistBuddy -c 'Print NSLocationWhenInUseUsageDescription' "$app/Info.plist"
           xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/AlertMe.xcarchive" \
             -exportPath "$RUNNER_TEMP/export" \
@@ -216,7 +217,7 @@ jobs:
             if (!locales.length) {
               await api('betaBuildLocalizations', 'POST', {
                 type:'betaBuildLocalizations',
-                attributes:{locale:'zh-Hans', whatsNew:'提醒卡片显示下一次实际提醒时间，过期项目移入已完成，并新增粉色主题。'},
+                attributes:{locale:'zh-Hans', whatsNew:'应用更名为 Remind Me。提醒卡片显示下一次实际提醒时间，过期项目移入已完成，并新增粉色主题。'},
                 relationships:{build:{data:buildRef}}
               });
             }

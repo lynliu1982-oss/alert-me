@@ -7,7 +7,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
-        <string>Alert Me</string>
+        <string>Remind Me</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -25,11 +25,11 @@
 	<key>AlterMeDisplayVersion</key>
 	<string>$(ALTERME_DISPLAY_VERSION)</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Alert Me uses your approximate location to show the local weather next to the date.</string>
+	<string>Remind Me uses your approximate location to show the local weather next to the date.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>AlterMe uses the microphone to turn spoken reminders into text.</string>
+	<string>Remind Me uses the microphone to turn spoken reminders into text.</string>
 	<key>NSAlarmKitUsageDescription</key>
-	<string>AlterMe rings an alarm at the time you set for a reminder.</string>
+	<string>Remind Me rings an alarm at the time you set for a reminder.</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>LSRequiresIPhoneOS</key>
@@ -77,8 +77,8 @@
 	<key>UIViewControllerBasedStatusBarAppearance</key>
 	<true/>
 	<key>NSCalendarsFullAccessUsageDescription</key>
-	<string>AlterMe adds, updates, and removes calendar events for reminders you create in the app.</string>
+	<string>Remind Me adds, updates, and removes calendar events for reminders you create in the app.</string>
 	<key>NSCalendarsUsageDescription</key>
-	<string>AlterMe needs calendar access to sync timed reminders.</string>
+	<string>Remind Me needs calendar access to sync timed reminders.</string>
 </dict>
 </plist>

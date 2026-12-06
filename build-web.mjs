@@ -7,7 +7,7 @@ const introDir = "assets/alertme-onboarding";
 const introParts = (await readdir(introDir)).filter(name => name.startsWith("part-")).sort();
 if (!introParts.length) throw new Error("AlertMe onboarding is missing");
 const intro = await Promise.all(introParts.map(name => readFile(introDir + "/" + name, "utf8")));
-await writeFile("www/onboarding.html", intro.join(""));
+await writeFile("www/onboarding.html", intro.join("").replace(/\b(?:AlterMe|Alert Me)\b/g, "Remind Me"));
 for (const page of ["paywall.html", "privacy.html"]) {
   await copyFile("assets/alertme-subscription/" + page, "www/" + page);
 }
