@@ -104,7 +104,7 @@ jobs:
   verify-processing:
     needs: release
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - name: Verify the new build in App Store Connect
         env:
@@ -147,4 +147,92 @@ jobs:
             await delay(15000);
           }
           throw Error('Upload succeeded, but Apple processing was still pending at the end of verification.');
+          JS
+      - name: Distribute the processed build to external TestFlight group 测试
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          node --input-type=module <<'JS'
+
+          import { sign } from 'node:crypto';
+          import { setTimeout as delay } from 'node:timers/promises';
+          const kid = process.env.ASC_KEY_ID.trim();
+          const issuer = process.env.ASC_ISSUER_ID.trim();
+          const key = process.env.ASC_KEY_P8.trim().replaceAll('\\n', '\n');
+          const encode = value => Buffer.from(JSON.stringify(value)).toString('base64url');
+          function token() {
+            const now = Math.floor(Date.now() / 1000);
+            const input = encode({ alg:'ES256', kid, typ:'JWT' }) + '.' +
+              encode({ iss:issuer, exp:now + 120, aud:'appstoreconnect-v1' });
+            return input + '.' + sign('sha256', Buffer.from(input), {key, dsaEncoding:'ieee-p1363'}).toString('base64url');
+          }
+
+
+          const buildNumber = process.env.GITHUB_RUN_ID;
+          const app = '6841017711';
+          async function api(path, method = 'GET', data) {
+            const response = await fetch('https://api.appstoreconnect.apple.com/v1/' + path, {
+              method, headers: { Authorization:'Bearer ' + token(), 'Content-Type':'application/json' },
+              body: data === undefined ? undefined : JSON.stringify({data}),
+              signal: AbortSignal.timeout(20000)
+            });
+            if (response.status === 204) return;
+            const body = await response.json();
+            if (!response.ok) {
+              const summary = (body.errors ?? []).map(e => [e.code, e.title, e.detail].filter(Boolean).join(' ')).join(' | ');
+              throw Error(method + ' ' + path.split('?')[0] + ' HTTP ' + response.status + ' ' + summary);
+            }
+            return body.data;
+          }
+
+          const query = parameters => new URLSearchParams(parameters);
+          const [build] = await api('builds?' + query({ 'filter[app]':app, 'filter[version]':buildNumber }));
+          if (build?.attributes.processingState !== 'VALID') throw Error('Expected a valid uploaded build.');
+          const externalGroups = (await api('betaGroups?' + query({ 'filter[app]':app, limit:200 })))
+            .filter(g => g.attributes.name === '测试' && !g.attributes.isInternalGroup);
+          if (externalGroups.length !== 1) throw Error('Could not uniquely identify external group 测试.');
+          const [group] = externalGroups;
+          if (group.attributes.publicLinkEnabled && group.attributes.publicLink) {
+            console.log('Existing TestFlight public link: ' + group.attributes.publicLink);
+          } else {
+            console.log('The external group uses invitations without an enabled public link.');
+          }
+          const buildRef = {type:'builds', id:build.id};
+          const builds = () => api('betaGroups/' + group.id + '/builds?limit=200');
+          if (!(await builds()).some(b => b.id === build.id)) {
+            await api('betaGroups/' + group.id + '/relationships/builds', 'POST', [buildRef]);
+          }
+          if (!(await builds()).some(b => b.id === build.id)) throw Error('External group assignment could not be verified.');
+          console.log('Confirmed build ' + buildNumber + ' is assigned to external group 测试.');
+
+          const readDetail = () => api('builds/' + build.id + '/buildBetaDetail');
+          let detail = await readDetail();
+          let state = detail.attributes.externalBuildState;
+          console.log('External TestFlight state: ' + state);
+          if (state === 'READY_FOR_BETA_SUBMISSION') {
+            const locales = await api('builds/' + build.id + '/betaBuildLocalizations');
+            if (!locales.length) {
+              await api('betaBuildLocalizations', 'POST', {
+                type:'betaBuildLocalizations',
+                attributes:{locale:'zh-Hans', whatsNew:'提醒卡片显示下一次实际提醒时间，过期项目移入已完成，并新增粉色主题。'},
+                relationships:{build:{data:buildRef}}
+              });
+            }
+            const submission = await api('betaAppReviewSubmissions', 'POST', {
+              type:'betaAppReviewSubmissions', relationships:{build:{data:buildRef}}
+            });
+            console.log('Beta review submission state: ' + submission.attributes.betaReviewState);
+          }
+          for (let i = 0; i < 30; i++) {
+            detail = await readDetail();
+            state = detail.attributes.externalBuildState;
+            console.log('External TestFlight state: ' + state);
+            if (state === 'IN_BETA_TESTING') break;
+            if (['BETA_REJECTED','MISSING_EXPORT_COMPLIANCE','EXPIRED','NOT_APPLICABLE'].includes(state)) {
+              throw Error('External distribution requires attention: ' + state);
+            }
+            if (i !== 29) await delay(15000);
+          }
           JS
