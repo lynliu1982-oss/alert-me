@@ -85,6 +85,8 @@ jobs:
           app="$RUNNER_TEMP/AlertMe.xcarchive/Products/Applications/App.app"
           grep -Fq 'ShijiWeather' "$app/public/index.html"
           grep -Fq 'weather-setting' "$app/public/index.html"
+          grep -Fq 'alarm-addition-records' "$app/public/index.html"
+          printf 'Alert Me %s · build %s\n' "$display_version" "$GITHUB_RUN_ID" >> "$GITHUB_STEP_SUMMARY"
           /usr/libexec/PlistBuddy -c 'Print NSLocationWhenInUseUsageDescription' "$app/Info.plist"
           xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/AlertMe.xcarchive" \
             -exportPath "$RUNNER_TEMP/export" \
@@ -98,3 +100,51 @@ jobs:
           IPA=$(ls "$RUNNER_TEMP/export/"*.ipa | head -n 1)
           echo "Uploading $IPA"
           xcrun altool --upload-app -f "$IPA" --type ios --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID"
+
+  verify-processing:
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Verify the new build in App Store Connect
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          node --input-type=module <<'JS'
+          import { sign } from 'node:crypto';
+          import { setTimeout as delay } from 'node:timers/promises';
+          import { appendFile } from 'node:fs/promises';
+
+          const buildNumber = process.env.GITHUB_RUN_ID;
+          const kid = process.env.ASC_KEY_ID.trim();
+          const issuer = process.env.ASC_ISSUER_ID.trim();
+          const key = process.env.ASC_KEY_P8.trim().replaceAll('\\n', '\n');
+          const encode = value => Buffer.from(JSON.stringify(value)).toString('base64url');
+          function token() {
+            const now = Math.floor(Date.now() / 1000);
+            const input = encode({ alg:'ES256', kid, typ:'JWT' }) + '.' +
+              encode({ iss:issuer, exp:now + 120, aud:'appstoreconnect-v1' });
+            return input + '.' + sign('sha256', Buffer.from(input), {key, dsaEncoding:'ieee-p1363'}).toString('base64url');
+          }
+
+          const query = new URLSearchParams({ 'filter[app]':'6841017711', 'filter[version]':buildNumber });
+          for (let attempt = 0; attempt < 50; attempt++) {
+            const response = await fetch('https://api.appstoreconnect.apple.com/v1/builds?' + query, {
+              headers:{ Authorization:'Bearer ' + token() },
+              signal:AbortSignal.timeout(15000)
+            });
+            if (!response.ok) throw Error('App Store Connect returned HTTP ' + response.status);
+            const {data:[build]} = await response.json();
+            const state = build?.attributes.processingState ?? 'WAITING_FOR_APPLE';
+            console.log('Build ' + buildNumber + ': ' + state);
+            if (state === 'VALID') {
+              await appendFile(process.env.GITHUB_STEP_SUMMARY, 'TestFlight build ' + buildNumber + ' is VALID.\n');
+              process.exit(0);
+            }
+            if (state === 'FAILED' || state === 'INVALID') throw Error('Apple processing ended with ' + state);
+            await delay(15000);
+          }
+          throw Error('Upload succeeded, but Apple processing was still pending at the end of verification.');
+          JS
