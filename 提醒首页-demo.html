@@ -90,8 +90,9 @@
   .done[aria-pressed="true"] .done-mark::after{content:"";position:absolute;left:1px;top:-6px;width:22px;height:20px;background:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 20'%3E%3Cpath d='M2 12l5 5L20 3' fill='none' stroke='%23fff7e6' stroke-width='2.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");filter:drop-shadow(0 1px 0 #63351760)}
   .reminder-group{position:relative;margin-block-start:8px;border:1px solid var(--selected-line);border-radius:var(--card-radius);background:var(--tint);min-inline-size:0}
   .reminder-group[data-collapsed="true"]::before{content:"";position:absolute;inset:-7px 10px auto;height:6px;border:1px solid var(--selected-line);border-bottom:0;border-radius:11px 11px 0 0;background:var(--selected);pointer-events:none}
-  .group-header,.group-time,.group-action,.group-alarm{min-height:44px;border:0;background:none;color:inherit;text-align:start}
-  .group-header{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;padding:12px 16px}
+  .group-heading{display:grid;grid-template-columns:44px minmax(0,1fr);align-items:center;padding-inline-start:4px}
+  .group-header,.group-time,.group-action,.group-alarm,.group-delete{min-height:44px;border:0;background:none;color:inherit;text-align:start}
+  .group-header{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-width:0;padding:12px 14px 12px 4px}
   .group-title{display:block;font-size:16px;font-weight:700;overflow-wrap:anywhere}
   .group-summary{display:block;margin-top:3px;color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
   .group-chevron{flex:none;color:var(--accent);font-size:18px}
@@ -99,8 +100,11 @@
   .group-time-row{display:flex;align-items:center;gap:8px;border-block-start:1px solid var(--line)}
   .group-time{flex:1;padding:0 4px;font-size:16px;font-variant-numeric:tabular-nums}
   .group-alarm{display:grid;place-items:center;min-width:44px;color:var(--muted)}
-  .group-alarm[aria-checked="true"]{color:var(--accent)}
-  .group-alarm svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+  .group-alarm[aria-checked="true"]{color:var(--red)}
+  .group-alarm[aria-checked="true"] svg .bell-body{fill:currentColor}
+  .group-delete{display:grid;place-items:center;min-width:44px;color:var(--muted)}
+  .group-alarm:hover,.group-delete:hover{background:var(--hover);border-radius:8px}
+  .group-alarm svg,.group-delete svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
   .additional-times{display:grid;gap:8px}
   .additional-time-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:8px}
   .additional-time-row button{min-block-size:42px;text-decoration:none;padding-inline:8px}
@@ -2020,7 +2024,10 @@
       else expandedGroups.add(item.groupId);
       render(item.id, ".group-header");
     });
-    group.append(header);
+    const heading = element("div", "group-heading");
+    const done = entries.every(member => member.done);
+    heading.append(completionButton(item.title, done, () => setGroupDone(item, !done)), header);
+    group.append(heading);
     if (!expanded) return group;
 
     const list = element("div", "group-times");
@@ -2037,38 +2044,67 @@
       alarm.setAttribute("role", "switch");
       alarm.setAttribute("aria-checked", Boolean(member.urgent));
       alarm.setAttribute("aria-label", member.alertTime + " · " + tr("Alarm"));
+      alarm.title = tr(member.urgent ? "Remove Alarm" : "Set Alarm");
       alarm.disabled = time.disabled;
-      alarm.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9m-8 12a2 2 0 0 0 4 0"/></svg>';
+      alarm.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24"><path class="bell-body" d="M18 8a6 6 0 1 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9Z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>';
       alarm.addEventListener("click", async () => {
-        if ((!member.urgent && !await allowAlarmAction()) || !reminders.includes(member) || member.done) return;
-        member.urgent = !member.urgent;
-        member.example = false;
-        persist();
-        render(item.id, ".group-header");
-        syncNotifications(member.urgent);
+        if (alarm.disabled) return;
+        alarm.disabled = true;
+        try {
+          if ((!member.urgent && !await allowAlarmAction()) || !reminders.includes(member) || isPast(member, Date.now())) return;
+          member.urgent = !member.urgent;
+          member.example = false;
+          persist();
+          alarm.setAttribute("aria-checked", member.urgent);
+          alarm.title = tr(member.urgent ? "Remove Alarm" : "Set Alarm");
+          await syncNotifications(member.urgent);
+          void syncCalendar();
+        } finally {
+          alarm.disabled = false;
+        }
       });
-      row.append(time, alarm);
+      const remove = element("button", "group-delete");
+      remove.type = "button";
+      remove.title = tr("Delete");
+      remove.setAttribute("aria-label", tr("Delete") + " · " + member.alertTime);
+      remove.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5"/></svg>';
+      remove.addEventListener("click", () => deleteReminderSlot(member));
+      row.append(time, alarm, remove);
       list.append(row);
     }
+    group.append(list);
+    if (filter === "history") return group;
     const actions = element("div", "group-actions");
-    for (const [label, action] of filter === "history"
-      ? [["Reopen", () => setGroupDone(item, false)]]
-      : [["Edit Reminder", () => openEditor(item, false, true)], ["Add Reminder Time", () => openSlot(item, true)],
-         ["Complete", () => setGroupDone(item, true)]]) {
+    for (const [label, action] of [
+      ["Edit Reminder", () => openEditor(item, false, true)], ["Add Reminder Time", () => openSlot(item, true)]
+    ]) {
       const button = element("button", "group-action", tr(label));
       button.type = "button";
       button.addEventListener("click", action);
       actions.append(button);
     }
     list.append(actions);
-    group.append(list);
     return group;
+  }
+
+  function completionButton(title, completed, toggle) {
+    const button = element("button", "done");
+    const mark = element("span", "done-mark");
+    mark.setAttribute("aria-hidden", "true");
+    button.type = "button";
+    const label = tr(completed ? "Reopen" : "Complete") + " · " + title;
+    button.setAttribute("aria-label", label);
+    button.title = label;
+    button.setAttribute("aria-pressed", completed);
+    button.append(mark);
+    button.addEventListener("click", toggle);
+    return button;
   }
 
   function setGroupDone(item, done) {
     for (const member of membersOf(item)) member.done = done;
     persist();
-    render();
+    render(item.id, ".done");
     syncNotifications(!done);
   }
 
@@ -2111,20 +2147,24 @@
 
   slotTime.addEventListener("input", () => slotTime.setCustomValidity(""));
   document.querySelector("#slot-cancel").addEventListener("click", () => slotDialog.close());
-  slotRemove.addEventListener("click", () => {
-    if (addingSlot || !reminders.includes(slotItem) || slotItem.done) return;
-    const removed = slotItem;
+  function deleteReminderSlot(removed) {
+    if (!reminders.includes(removed)) return;
     const siblings = membersOf(removed).filter(item => item !== removed);
     reminders = reminders.filter(item => item !== removed);
     if (siblings.length === 1) {
       delete siblings[0].groupId;
       expandedGroups.delete(removed.groupId);
     }
-    slotDialog.close();
     persist();
-    render();
+    render(siblings[0]?.id, siblings.length === 1 ? ".title-button" : ".group-header");
     void syncNotifications();
     void syncCalendar(false, removed);
+  }
+
+  slotRemove.addEventListener("click", () => {
+    if (addingSlot || !reminders.includes(slotItem) || slotItem.done) return;
+    slotDialog.close();
+    deleteReminderSlot(slotItem);
   });
   slotForm.addEventListener("submit", event => {
     event.preventDefault();
@@ -2285,16 +2325,7 @@
           if (!event.target.closest("button, select, label")) openEditor(item);
         });
       }
-      const done = element("button", "done");
-      const mark = element("span", "done-mark");
-      mark.setAttribute("aria-hidden", "true");
-      done.type = "button";
-      const doneLabel = (item.done ? tr("Reopen") : tr("Complete")) + " · " + item.title;
-      done.setAttribute("aria-label", doneLabel);
-      done.title = doneLabel;
-      done.setAttribute("aria-pressed", Boolean(item.done));
-      done.append(mark);
-      done.addEventListener("click", () => {
+      const done = completionButton(item.title, Boolean(item.done), () => {
         item.done = !item.done;
         persist();
         syncNotifications(!item.done);

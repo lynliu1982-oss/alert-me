@@ -42,6 +42,11 @@ jobs:
               const errors = [];
               page.on('pageerror', error => errors.push(error.message));
               await page.addInitScript(() => {
+                window.shijiAlarmAccess = { requestAccess: async () => ({state:"authorized"}) };
+                window.shijiNotifications = { sync: async items => {
+                  window.testNotificationItems = items.map(item => ({...item}));
+                  return {notification:null,alarm:null};
+                } };
                 localStorage.setItem("alterme-language-v1", "zh-CN");
                 localStorage.setItem("alterme-onboarding-v1", "1");
                 if (!localStorage.getItem("shiji-home-demo-v1")) localStorage.setItem("shiji-home-demo-v1", "[]");
@@ -75,6 +80,30 @@ jobs:
               await plant.locator('.group-summary').waitFor();
               assert.match(await plant.locator('.group-summary').innerText(), /08:00.*12:00.*17:00/);
               await page.locator('.reminder-row', {hasText:'开会'}).waitFor();
+              assert.equal(await group.locator('.group-header').getAttribute('aria-expanded'), 'false');
+              const complete = group.locator('button.done');
+              const [checkBox, headerBox] = await Promise.all([complete.boundingBox(), group.locator('.group-header').boundingBox()]);
+              assert.ok(checkBox.y >= headerBox.y && checkBox.y + checkBox.height <= headerBox.y + headerBox.height + 1);
+              await group.locator('.group-header').click();
+              const bell = group.getByRole('switch', {name:/12:30/});
+              await bell.click();
+              await page.waitForFunction(() => window.testNotificationItems?.some(item => item.title === '吃药' && item.alertTime === '12:30' && item.urgent));
+              assert.equal(await bell.getAttribute('aria-checked'), 'true');
+              await bell.click();
+              await page.waitForFunction(() => window.testNotificationItems?.some(item => item.title === '吃药' && item.alertTime === '12:30' && !item.urgent));
+              assert.equal(await bell.getAttribute('aria-checked'), 'false');
+              await group.locator('.group-time-row').filter({hasText:'12:30'}).locator('.group-delete').click();
+              assert.deepEqual(await group.locator('.group-time').allTextContents(), ['08:00','17:00']);
+              await page.waitForFunction(() => !window.testNotificationItems.some(item => item.title === '吃药' && item.alertTime === '12:30'));
+              await group.locator('.group-header').click();
+              await group.locator('button.done').click();
+              await page.waitForFunction(() => window.testNotificationItems.filter(item => item.title === '吃药').every(item => item.done));
+              assert.equal(await group.count(), 0);
+              await page.locator('button[data-filter="history"]').click();
+              assert.equal(await group.locator('button.done').getAttribute('aria-pressed'), 'true');
+              await group.locator('button.done').click();
+              await page.locator('button[data-filter="all"]').click();
+              assert.match(await group.locator('.group-summary').innerText(), /08:00.*17:00/);
               assert.deepEqual(errors, []);
               console.log('Browser passed: manual multi-time creation, one-time edit, reload, combined language input and separate task.');
             } finally {
