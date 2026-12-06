@@ -50,8 +50,8 @@
   .swipe-area{position:relative;min-inline-size:0;border-radius:var(--card-radius);overflow:hidden;touch-action:pan-y}
   .swipe-delete{position:absolute;inset-block:0;inset-inline-start:0;width:max-content;min-inline-size:44px;padding-inline:1rem;border:0;background:var(--red);color:white;font-weight:650;visibility:hidden}
   .swipe-area[data-open] .swipe-delete,.swipe-area[data-dragging] .swipe-delete{visibility:visible}
-  .swipe-area .card{position:relative;transform:var(--swipe-transform,none);transition:transform .18s ease-out}
-  .swipe-area[data-dragging] .card{transition:none;user-select:none}
+  .swipe-area :is(.card,.reminder-group){position:relative;transform:var(--swipe-transform,none);transition:transform .18s ease-out}
+  .swipe-area[data-dragging] :is(.card,.reminder-group){transition:none;user-select:none}
   .swipe-delete:focus-visible{outline-offset:-4px}
   .card[data-done="true"]{background:var(--completed);border-color:var(--completed-line,var(--controls-line))}
   .card[data-done="false"]{cursor:pointer}
@@ -88,11 +88,12 @@
   .done-mark{display:grid;place-items:center;width:18px;height:18px;border:1px solid currentColor;border-radius:50%;font-size:12px}
   .done[aria-pressed="true"] .done-mark{position:relative;overflow:visible;background:var(--accent);border:2px solid var(--accent);box-shadow:inset 0 1px 1px #ffffff45,0 1px 2px #754a2c50}
   .done[aria-pressed="true"] .done-mark::after{content:"";position:absolute;left:1px;top:-6px;width:22px;height:20px;background:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 20'%3E%3Cpath d='M2 12l5 5L20 3' fill='none' stroke='%23fff7e6' stroke-width='2.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");filter:drop-shadow(0 1px 0 #63351760)}
-  .reminder-group{position:relative;margin-block-start:8px;border:1px solid var(--selected-line);border-radius:var(--card-radius);background:var(--tint);min-inline-size:0}
+  .reminder-group-row>.done{align-self:start;margin-block-start:16px}
+  .reminder-group-row .swipe-area{padding-block-start:8px}
+  .reminder-group{position:relative;border:1px solid var(--selected-line);border-radius:var(--card-radius);background:var(--tint);min-inline-size:0}
   .reminder-group[data-collapsed="true"]::before{content:"";position:absolute;inset:-7px 10px auto;height:6px;border:1px solid var(--selected-line);border-bottom:0;border-radius:11px 11px 0 0;background:var(--selected);pointer-events:none}
-  .group-heading{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;padding-inline:4px}
   .group-header,.group-time,.group-action,.group-alarm,.group-delete{min-height:44px;border:0;background:none;color:inherit;text-align:start}
-  .group-header{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-width:0;padding:12px 14px 12px 4px}
+  .group-header{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-width:0;padding:12px 14px}
   .group-title{display:block;font-size:16px;font-weight:700;overflow-wrap:anywhere}
   .group-summary{display:block;margin-top:3px;color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
   .group-chevron{flex:none;color:var(--accent);font-size:18px}
@@ -1888,7 +1889,7 @@
     return !isPast(item, now) && (filter === "all" || !item.todo);
   }
 
-  function attachSwipe(area, card, remove) {
+  function attachSwipe(area, card, remove, focusSelector = ".title-button") {
     let gesture;
     let suppressSwipeClick = false;
     const width = () => remove.offsetWidth;
@@ -1962,7 +1963,7 @@
       if (!fromSwipe) close();
     }, true);
     area.addEventListener("keydown", event => {
-      if (event.key === "ArrowRight" && event.target.matches(".title-button")) {
+      if (event.key === "ArrowRight" && event.target.matches(focusSelector)) {
         event.preventDefault();
         setOpen(true);
         remove.focus();
@@ -1970,7 +1971,7 @@
       if (event.key === "Escape" && area.hasAttribute("data-open")) {
         event.preventDefault();
         close();
-        card.querySelector(".title-button").focus();
+        card.querySelector(focusSelector)?.focus();
       }
     });
   }
@@ -2043,10 +2044,11 @@
 
   function renderReminderGroup(item, entries) {
     const expanded = expandedGroups.has(item.groupId);
-    const group = element("article", "reminder-group");
+    const row = element("article", "reminder-row reminder-group-row");
+    row.dataset.reminderId = item.id;
+    row.dataset.groupId = item.groupId;
+    const group = element("div", "reminder-group");
     group.dataset.collapsed = !expanded;
-    group.dataset.reminderId = item.id;
-    group.dataset.groupId = item.groupId;
     const header = element("button", "group-header");
     header.type = "button";
     header.setAttribute("aria-expanded", expanded);
@@ -2062,16 +2064,22 @@
       else expandedGroups.add(item.groupId);
       render(item.id, ".group-header");
     });
-    const heading = element("div", "group-heading");
     const done = entries.every(member => member.done);
-    const removeGroup = groupDeleteButton(deleteEventLabels[locale], () => {
+    const area = element("div", "swipe-area");
+    const removeGroup = element("button", "swipe-delete", tr("Delete"));
+    removeGroup.type = "button";
+    removeGroup.tabIndex = -1;
+    removeGroup.setAttribute("aria-label", deleteEventLabels[locale]);
+    removeGroup.addEventListener("click", () => {
       pendingGroupDeletion = item;
       deleteGroupDialog.returnValue = "";
       deleteGroupDialog.showModal();
     });
-    heading.append(completionButton(item.title, done, () => setGroupDone(item, !done)), header, removeGroup);
-    group.append(heading);
-    if (!expanded) return group;
+    group.append(header);
+    area.append(removeGroup, group);
+    attachSwipe(area, group, removeGroup, ".group-header");
+    row.append(completionButton(item.title, done, () => setGroupDone(item, !done)), area);
+    if (!expanded) return row;
 
     const list = element("div", "group-times");
     for (const member of entries) {
@@ -2111,7 +2119,7 @@
       list.append(row);
     }
     group.append(list);
-    if (filter === "history") return group;
+    if (filter === "history") return row;
     const actions = element("div", "group-actions");
     for (const [label, action] of [
       ["Edit Reminder", () => openEditor(item, false, true)], ["Add Reminder Time", () => openSlot(item, true)]
@@ -2122,7 +2130,7 @@
       actions.append(button);
     }
     list.append(actions);
-    return group;
+    return row;
   }
 
   function completionButton(title, completed, toggle) {
