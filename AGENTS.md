@@ -37,3 +37,10 @@
 - 分支：codex/alert-me-weather-testflight。App 提交 2f7d8d9（连点七次打开的中文开发者页及 iOS 闹钟添加记录）、22a8d81（待办操作缩短为 Remind，宽度 48 像素）。
 - 发布提交 2be13e0，版本 v20261206-1349（构建 47614881514）。上传成功，App Store Connect 处理状态 VALID。2026-12-06 14:00 已加入外部组「测试」，Beta 提交后 Apple 返回 IN_BETA_TESTING。分发运行：https://github.com/lynliu1982-oss/alert-me/actions/runs/47615712883 。复用既有发布证书与 Alert Me CI Distribution 描述文件，已核对证书指纹与构建 47611379999 一致。运行：https://github.com/lynliu1982-oss/alert-me/actions/runs/47614881514
 - 网页预览：https://lynliu1982-oss.github.io/shiji-web-demo/?v=9b59917 。已验证中文开发者页、七次点按和待办按钮宽度。系统闹钟添加记录及响铃仍待 iPhone 真机验证。
+
+### 2026-12-06 Remind Me 更名与外测
+- 分支 codex/alert-me-weather-testflight，发布提交 f9b20a6。iPhone 主屏幕、App 首页和网页显示名改为 Remind Me。App Store Connect 应用记录仍使用既有标识。
+- 版本 v20261206-1748，构建 47635088653。已上传并加入现有外部测试组「测试」，App Store Connect 于北京时间 17:52 确认 IN_BETA_TESTING。
+- 外测链接：https://testflight.apple.com/join/Rq2Qu61T
+- 发布运行：https://github.com/lynliu1982-oss/alert-me/actions/runs/47635088653
+- 网页提交 bf4fc62。提醒卡片显示下一次实际提醒时间，三组重复提醒案例与浏览器回归通过。待验证真机安装后的显示名与提醒记录。
