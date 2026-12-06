@@ -572,11 +572,11 @@
   "Could not recognize speech. You can type instead.": "暂时无法识别语音，可以输入文字。",
   "Microphone unavailable. You can type instead.": "麦克风暂不可用，可以输入文字。",
   "Open Calendar Settings": "打开日历设置",
-  "Allow full calendar access to sync reminders automatically.": "允许完全访问日历后，提醒会自动同步。",
+  "Allow full calendar access to sync reminders automatically.": "无法正常提醒，请在系统设置中允许 RemindMe 完全访问日历。",
   "Calendar access is restricted on this device.": "此设备限制了日历访问。",
   "No writable default calendar. Check your calendar accounts in Settings.": "没有可写入的默认日历，请检查系统日历账户。",
   "Could not sync to Calendar.": "暂时无法同步到日历。",
-  "Allow full calendar access for AlertMe in Settings.": "请在系统设置中允许 AlertMe 完全访问日历。",
+  "Allow full calendar access for AlertMe in Settings.": "无法正常提醒，请在系统设置中允许 RemindMe 完全访问日历。",
   "Could not open Calendar.": "无法打开系统日历。",
   "Allow alarm access in Settings.": "无法正常提醒，请在系统设置中允许 RemindMe 闹钟。",
   "Notifications may be delayed.": "通知可能延迟。",
@@ -1755,12 +1755,14 @@
       } else {
         calendarStatus.textContent = "";
       }
+      calendarStatus.classList.toggle("alert", !cleanupPending && events.length > 0 && needsAccess);
     } catch (error) {
       if (version !== calendarVersion) return;
       calendarAccess.hidden = true;
       calendarStatus.textContent = error.code === "NO_WRITABLE_CALENDAR"
         ? tr("No writable default calendar. Check your calendar accounts in Settings.")
         : tr("Could not sync to Calendar.");
+      calendarStatus.classList.remove("alert");
       console.error(error);
     }
   }
@@ -1776,6 +1778,11 @@
     } catch {
       calendarStatus.textContent = tr("Allow full calendar access for AlertMe in Settings.");
     }
+  });
+
+  calendarStatus.addEventListener("click", () => {
+    if (!calendarStatus.classList.contains("alert")) return;
+    calendarAccess.click();
   });
 
   calendarExport.addEventListener("click", async () => {
