@@ -2350,7 +2350,7 @@
       return;
     }
     const saved = [];
-    if (addingSlot) appendReminderTimes(source, [slotTime.value], false, saved);
+    if (addingSlot) appendReminderTimes(source, [slotTime.value], source.urgent, saved);
     else {
       Object.assign(source, schedule, {example:false});
       saved.push(source);
