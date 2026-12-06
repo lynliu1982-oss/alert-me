@@ -2509,9 +2509,9 @@
       } else {
         date.dateTime = alertDate + "T" + alertTime;
         const weekday = cardWeekday(alertDate);
-        date.setAttribute("aria-label", [tr("Reminder Time"), alertDate, weekday, alertTime].filter(Boolean).join(" "));
+        date.setAttribute("aria-label", [tr("Reminder Time"), alertDate, alertTime, weekday].filter(Boolean).join(" "));
         date.append(element("strong", "", shortDate(alertDate)),
-          element("span", "event-weekday", weekday), element("span", "", alertTime));
+          element("span", "", alertTime), element("span", "event-weekday", weekday));
       }
       const body = element("div", "card-body");
       const cardHeading = element("div", "card-heading");
