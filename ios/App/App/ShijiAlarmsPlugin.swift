@@ -541,25 +541,18 @@ class ShijiCalendarPlugin: CAPPlugin, CAPBridgedPlugin {
             guard let id = data["id"] as? String, let title = data["title"] as? String,
                   let milliseconds = data["startsAt"] as? Double,
                   let marker = URL(string: "shiji://calendar/" + id) else { continue }
-            let dayParts = (data["allDayDate"] as? String)?.split(separator: "-").compactMap { Int($0) } ?? []
-            let dayStart = dayParts.count == 3
-                ? Calendar.current.date(from: DateComponents(year: dayParts[0], month: dayParts[1], day: dayParts[2]))
-                : nil
-            let allDay = dayStart != nil
-            let start = dayStart ?? Date(timeIntervalSince1970: milliseconds / 1000)
-            let end = allDay
-                ? (Calendar.current.date(byAdding: .day, value: 1, to: start) ?? start.addingTimeInterval(86400))
-                : start.addingTimeInterval(1800)
+            let start = Date(timeIntervalSince1970: milliseconds / 1000)
             let existing = entries[id].flatMap { storedEvent($0, marker: marker, startsAt: start) }
             guard let calendar = existing?.calendar ?? store.defaultCalendarForNewEvents else {
                 throw NSError(domain: "ShijiCalendar", code: 1, userInfo: [
                     NSLocalizedDescriptionKey: "No writable calendar"
                 ])
             }
+            let end = start.addingTimeInterval(1800)
             let location = data["location"] as? String ?? ""
             let frequency = frequencies[data["repeat"] as? String ?? ""]
             let interval = max(1, data["repeatInterval"] as? Int ?? 1)
-            if let existing, existing.isAllDay == allDay, existing.startDate == start, existing.endDate == end,
+            if let existing, existing.startDate == start, existing.endDate == end,
                existing.title == title, (existing.location ?? "") == location,
                existing.recurrenceRules?.first?.frequency == frequency,
                frequency == nil || existing.recurrenceRules?.first?.interval == interval {
@@ -579,8 +572,7 @@ class ShijiCalendarPlugin: CAPPlugin, CAPBridgedPlugin {
             event.url = marker
             event.title = title
             event.location = location.isEmpty ? nil : location
-            event.isAllDay = allDay
-            event.timeZone = allDay ? nil : TimeZone(identifier: "Asia/Shanghai")
+            event.timeZone = TimeZone(identifier: "Asia/Shanghai")
             event.startDate = start
             event.endDate = end
             event.recurrenceRules = frequency.map {

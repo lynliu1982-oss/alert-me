@@ -1672,13 +1672,8 @@
   }
 
   let reminders = load();
-  if (reminders.some(item => item.todo && !item.todoCalendarDate)) persist();
 
   function persist() {
-    const date = dateFormat.format(Date.now());
-    for (const item of reminders) {
-      if (item.todo && !item.todoCalendarDate) item.todoCalendarDate = date;
-    }
     try { localStorage.setItem(storageKey, JSON.stringify(reminders)); }
     catch { feedback.textContent = locale === "zh-CN" ? "当前浏览器无法保存更改。" : "This browser could not save your changes."; }
   }
@@ -1691,10 +1686,8 @@
   let lastCalendarSyncAt = 0;
 
   function calendarEvent(item) {
-    const allDayDate = item.todo ? item.todoCalendarDate : undefined;
-    const startsAt = Date.parse((allDayDate ? allDayDate + "T00:00" : item.date + "T" + item.time) + ":00+08:00");
-    return { id:item.id, title:item.title, startsAt, allDayDate, location:item.location || "",
-      repeat:item.todo ? "none" : item.repeat, repeatInterval:item.repeatInterval || 1 };
+    const startsAt = Date.parse(item.date + "T" + item.time + ":00+08:00");
+    return { id:item.id, title:item.title, startsAt, location:item.location || "", repeat:item.repeat, repeatInterval:item.repeatInterval || 1 };
   }
 
   async function syncCalendar(askPermission = false, deleted = []) {
@@ -1702,10 +1695,10 @@
     if (!bridge) return;
     const version = ++calendarVersion;
     const now = lastCalendarSyncAt = Date.now();
-    const actual = reminders.filter(item => !item.example);
+    const actual = reminders.filter(item => !item.todo && !item.example);
     const events = actual.filter(item => !isPast(item, now)).map(calendarEvent)
       .filter(event => Number.isFinite(event.startsAt));
-    const removed = actual.filter(item => isPast(item, now)).concat(deleted).map(calendarEvent)
+    const removed = actual.filter(item => isPast(item, now)).concat(deleted.filter(item => !item.todo)).map(calendarEvent)
       .filter(event => Number.isFinite(event.startsAt)).map(({id, startsAt}) => ({id, startsAt}));
     try {
       const { state, cleanupPending } = await bridge.sync(events, askPermission, removed);
@@ -2261,7 +2254,7 @@
     if (!done && filter === "history") changeFilter(item.todo ? "todo" : "pending");
     else render(item.id, ".done");
     void syncNotifications(!done);
-    void syncCalendar(!done);
+    if (!item.todo) void syncCalendar(!done);
   }
 
   const slotDialog = document.querySelector("#slot-dialog");
@@ -3119,7 +3112,7 @@
       ?.scrollIntoView({ block:"nearest" });
     const scheduled = (saved || [item]).filter(member => !member.todo);
     syncNotifications(scheduled.length > 0);
-    void syncCalendar(true);
+    if (scheduled.length) void syncCalendar(true);
   }
 
   function reminderId() {

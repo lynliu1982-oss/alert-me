@@ -181,12 +181,14 @@ jobs:
               await page.locator('#phrase').fill('去取快递');
               await page.locator('#composer button[type=submit]').click();
               const todo = page.locator('.reminder-row', {hasText:'去取快递'});
-              await page.waitForFunction(() => window.testCalendar.events.some(item => item.title === '去取快递' && item.allDayDate));
+              await todo.waitFor();
+              assert.equal(await page.evaluate(() => window.testCalendar.events.some(item => item.title === '去取快递')), false);
               await todo.locator('button.done').click();
               await page.waitForFunction(() => !window.testCalendar.events.some(item => item.title === '去取快递'));
               await page.locator('button[data-filter="history"]').click();
               await todo.locator('button.done').click();
-              await page.waitForFunction(() => window.testCalendar.events.some(item => item.title === '去取快递' && item.allDayDate));
+              await todo.waitFor();
+              assert.equal(await page.evaluate(() => window.testCalendar.events.some(item => item.title === '去取快递')), false);
               const touch = await browser.newPage({
                 hasTouch:true, isMobile:true, viewport:{width:390,height:844}, locale:'zh-CN'
               });
