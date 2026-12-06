@@ -104,8 +104,7 @@
   .group-time{flex:1;padding:0 4px;font-size:16px;font-variant-numeric:tabular-nums}
   .group-alarm{display:grid;place-items:center;min-width:44px;color:var(--muted)}
   .group-alarm[aria-checked="true"]{color:var(--red)}
-  .group-alarm[aria-checked="true"] svg .bell-body{fill:currentColor}
-  .group-time-delete{display:grid;place-items:center;min-width:44px;color:var(--red);font-size:23px;line-height:1}
+  .group-time-delete{display:grid;place-items:center;min-width:44px;color:#c92332;color:light-dark(#c92332,#ff8790);font-size:23px;line-height:1}
   .group-alarm:hover,.group-time-delete:hover{background:var(--hover);border-radius:8px}
   .group-alarm svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
   .additional-times{display:grid;gap:8px}
@@ -2034,6 +2033,8 @@
     "pt-BR":"Excluir o evento e todos os horários de lembrete?"
   };
 
+  const alarmClockIcon = '<svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M5 3 2 6m17-3 3 3M6 19l-2 2m14-2 2 2"/></svg>';
+
   function renderReminderGroup(item, entries) {
     const expanded = expandedGroups.has(item.groupId);
     const row = element("article", "reminder-row reminder-group-row");
@@ -2091,7 +2092,7 @@
       alarm.setAttribute("aria-label", member.alertTime + " · " + tr("Alarm"));
       alarm.title = tr(member.urgent ? "Remove Alarm" : "Set Alarm");
       alarm.disabled = time.disabled;
-      alarm.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24"><path class="bell-body" d="M18 8a6 6 0 1 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9Z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>';
+      alarm.innerHTML = alarmClockIcon;
       alarm.addEventListener("click", async () => {
         if (alarm.disabled) return;
         alarm.disabled = true;
@@ -2346,7 +2347,7 @@
         const toggle = element("button", "alarm-toggle");
         toggle.type = "button";
         const icon = element("span", "alarm-icon");
-        icon.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M5 3 2 6m17-3 3 3M6 19l-2 2m14-2 2 2"/></svg>';
+        icon.innerHTML = alarmClockIcon;
         toggle.append(icon, element("span", "", tr(item.urgent ? "Alarm Added" : "Add Alarm")));
         toggle.setAttribute("role", "switch");
         toggle.setAttribute("aria-label", item.title + " · Alarm");
