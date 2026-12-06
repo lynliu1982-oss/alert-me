@@ -1,0 +1,15 @@
+name: Inspect release runner failure
+on:
+  push:
+    branches: [codex/alert-me-weather-testflight]
+    paths: ['.github/workflows/alert-me-release-runner-diagnostics.yml']
+permissions:
+  checks: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Read GitHub runner annotations
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api "repos/$GITHUB_REPOSITORY/check-runs/146052207193/annotations" --jq '.[] | {annotation_level, title, message}'
