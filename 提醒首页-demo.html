@@ -80,7 +80,7 @@
   .alarm-icon{display:grid;place-items:center;width:48px;height:44px;border:1px solid transparent;border-radius:9px}
   .alarm-control{grid-column:2;grid-row:1 / span 2;align-self:center;display:grid;justify-items:center;gap:2px;color:var(--muted);font-size:11px;white-space:nowrap}
   .alarm-toggle svg{width:27px;height:27px}
-  .alarm-toggle[aria-checked="true"] .alarm-icon{border-color:#eed2c8;background:#ffe9df;color:var(--red)}
+  .alarm-toggle[aria-checked="true"] .alarm-icon{color:var(--red)}
   .card[data-paused="true"] .alarm-toggle{opacity:.62}
   .timing{border:0;background:none;padding:5px 0;color:var(--accent);white-space:nowrap}
   .done{display:grid;place-items:center;width:44px;height:44px;border:0;border-radius:8px;background:none;padding:0;color:var(--muted)}
@@ -93,8 +93,7 @@
   .reminder-group{position:relative;border:1px solid var(--selected-line);border-radius:var(--card-radius);background:var(--tint);min-inline-size:0}
   .reminder-group[data-collapsed="true"]::before{content:"";position:absolute;inset:-7px 10px auto;height:6px;border:1px solid var(--selected-line);border-bottom:0;border-radius:11px 11px 0 0;background:var(--selected);pointer-events:none}
   .group-toolbar{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;padding-inline-end:6px}
-  .group-toolbar>.group-alarm{position:relative}
-  .group-toolbar>.group-alarm[aria-checked="mixed"]::after{content:"";position:absolute;right:7px;bottom:9px;width:7px;height:2px;background:currentColor;border-radius:2px}
+  .group-alarm-all[aria-checked="mixed"] svg{stroke-dasharray:2 1.5}
   .group-header,.group-time,.group-action,.group-alarm,.group-time-delete{min-height:44px;border:0;background:none;color:inherit;text-align:start}
   .group-header{display:flex;align-items:center;justify-content:flex-start;gap:10px;width:100%;min-width:0;padding:12px 14px}
   .group-title{display:block;font-size:16px;font-weight:700;overflow-wrap:anywhere}
@@ -108,7 +107,8 @@
   .group-alarm{display:grid;place-items:center;min-width:44px;color:var(--muted)}
   .group-alarm[aria-checked="true"]{color:var(--red)}
   .group-time-delete{display:grid;place-items:center;min-width:44px;color:#c92332;color:light-dark(#c92332,#ff8790);font-size:23px;line-height:1}
-  .group-alarm:hover,.group-time-delete:hover{background:var(--hover);border-radius:8px}
+  .group-time-delete:hover{background:var(--hover);border-radius:8px}
+  .group-alarm,.alarm-toggle{-webkit-tap-highlight-color:transparent}
   .group-alarm svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
   .additional-times{display:grid;gap:8px}
   .additional-time-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:8px}
@@ -1989,7 +1989,9 @@
     handledTap = undefined;
     if (!event.target.closest(".swipe-area[data-open]")) closeSwipe?.();
     const button = event.target.closest("button");
-    if (event.pointerType === "touch" && event.isPrimary && button && !button.disabled) {
+    if (event.isPrimary) buttonTap = undefined;
+    if (event.pointerType === "touch" && event.isPrimary && button && !button.disabled &&
+        !button.matches(".group-alarm,.alarm-toggle")) {
       buttonTap = { id:event.pointerId, button, x:event.clientX, y:event.clientY };
     }
   });
@@ -2042,7 +2044,7 @@
 
   const alarmToggles = new Set();
 
-  async function toggleReminderAlarm(item, focusClass) {
+  async function toggleReminderAlarm(item) {
     if (alarmToggles.has(item.id) || !reminders.includes(item) || isPast(item, Date.now())) return;
     const enable = !item.urgent;
     if (enable) {
@@ -2054,17 +2056,34 @@
       }
       if (!reminders.includes(item) || isPast(item, Date.now())) return;
     }
-    applyAlarmSetting([item], enable, focusClass);
+    applyAlarmSetting([item], enable);
   }
 
-  function applyAlarmSetting(items, enable, focusClass) {
+  function updateReminderAlarmButton(button, item) {
+    button.setAttribute("aria-checked", Boolean(item.urgent));
+    button.title = tr(item.urgent ? "Remove Alarm" : "Set Alarm");
+    if (button.matches(".alarm-toggle")) {
+      button.lastElementChild.textContent = tr(item.urgent ? "Alarm Added" : "Add Alarm");
+    }
+  }
+
+  function applyAlarmSetting(items, enable) {
     for (const item of items) {
       item.urgent = enable;
       if (enable) item.example = false;
     }
     persist();
-    if (focusClass) render(items[0].id, focusClass);
-    else render();
+    const changed = new Map(items.map(item => [String(item.id), item]));
+    for (const button of cards.querySelectorAll("[data-alarm-id]")) {
+      const item = changed.get(button.dataset.alarmId);
+      if (item) updateReminderAlarmButton(button, item);
+    }
+    const groupId = items[0].groupId;
+    if (groupId) {
+      const row = cards.querySelector('.reminder-group-row[data-group-id="' + CSS.escape(groupId) + '"]');
+      const button = row?.querySelector(".group-alarm-all");
+      if (button) updateGroupAlarmButton(button, eligibleGroupAlarms(items[0]));
+    }
     void syncNotifications(enable);
     void syncCalendar();
   }
@@ -2078,12 +2097,12 @@
     "pt-BR":["Ativar todos os alarmes","Desativar todos os alarmes"]
   };
 
-  function groupAlarmButton(item) {
-    const button = element("button", "group-alarm group-alarm-all");
-    button.type = "button";
-    button.setAttribute("role", "checkbox");
-    const eligible = () => membersOf(item).filter(member => !isPast(member, Date.now()));
-    const members = eligible();
+  function eligibleGroupAlarms(item) {
+    const now = Date.now();
+    return membersOf(item).filter(member => !isPast(member, now));
+  }
+
+  function updateGroupAlarmButton(button, members) {
     const enabled = members.filter(member => member.urgent).length;
     const all = members.length > 0 && enabled === members.length;
     button.setAttribute("aria-checked", all ? "true" : enabled ? "mixed" : "false");
@@ -2091,16 +2110,29 @@
     button.title = labels[all ? 1 : 0];
     button.setAttribute("aria-label", button.title);
     button.disabled = !members.length;
+  }
+
+  function groupAlarmButton(item) {
+    const button = element("button", "group-alarm group-alarm-all");
+    button.type = "button";
+    button.setAttribute("role", "checkbox");
     button.innerHTML = alarmClockIcon;
+    updateGroupAlarmButton(button, eligibleGroupAlarms(item));
     button.addEventListener("click", async () => {
-      if (button.disabled || alarmToggles.has(item.groupId)) return;
       const groupId = item.groupId;
-      const enable = !all;
+      if (button.disabled || !groupId || alarmToggles.has(groupId)) return;
+      const members = eligibleGroupAlarms(item);
+      if (!members.length) return;
+      const enable = members.some(member => !member.urgent);
+      if (!enable) {
+        applyAlarmSetting(members, false);
+        return;
+      }
       alarmToggles.add(groupId);
       try {
-        if (enable && !await allowAlarmAction()) return;
-        const remaining = eligible().filter(member => reminders.includes(member));
-        if (remaining.length) applyAlarmSetting(remaining, enable, ".group-alarm-all");
+        if (!await allowAlarmAction()) return;
+        const remaining = reminders.filter(member => member.groupId === groupId && !isPast(member, Date.now()));
+        if (remaining.length) applyAlarmSetting(remaining, true);
       } finally {
         alarmToggles.delete(groupId);
       }
@@ -2163,9 +2195,9 @@
       const alarm = element("button", "group-alarm");
       alarm.type = "button";
       alarm.setAttribute("role", "switch");
-      alarm.setAttribute("aria-checked", Boolean(member.urgent));
+      alarm.dataset.alarmId = member.id;
+      updateReminderAlarmButton(alarm, member);
       alarm.setAttribute("aria-label", member.alertTime + " · " + tr("Alarm"));
-      alarm.title = tr(member.urgent ? "Remove Alarm" : "Set Alarm");
       alarm.disabled = time.disabled;
       alarm.innerHTML = alarmClockIcon;
       alarm.addEventListener("click", () => void toggleReminderAlarm(member));
@@ -2411,9 +2443,9 @@
         toggle.append(icon, element("span", "", tr(item.urgent ? "Alarm Added" : "Add Alarm")));
         toggle.setAttribute("role", "switch");
         toggle.setAttribute("aria-label", item.title + " · Alarm");
-        toggle.title = item.urgent ? tr("Remove Alarm") : tr("Set Alarm");
-        toggle.setAttribute("aria-checked", item.urgent);
-        toggle.addEventListener("click", () => void toggleReminderAlarm(item, ".alarm-toggle"));
+        toggle.dataset.alarmId = item.id;
+        updateReminderAlarmButton(toggle, item);
+        toggle.addEventListener("click", () => void toggleReminderAlarm(item));
         const scheduleSettings = element("div", "schedule-settings");
         for (const [control, path] of [
           [repeat, "M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4m14-1v2a3 3 0 0 1-3 3H3"],
