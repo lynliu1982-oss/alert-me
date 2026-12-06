@@ -99,7 +99,7 @@ jobs:
               await group.locator('.group-header').click();
               const bell = group.getByRole('switch', {name:/12:30/});
               const otherBell = group.getByRole('switch', {name:/17:00/});
-              await group.locator('.group-alarm').evaluateAll(buttons => {
+              await group.locator('.group-time-row .group-alarm').evaluateAll(buttons => {
                 buttons[1].click();
                 buttons[2].click();
               });
@@ -112,6 +112,16 @@ jobs:
               await page.waitForFunction(() => window.testNotificationItems?.filter(item => item.title === '吃药' && item.urgent).map(item => item.alertTime).join() === '17:00');
               assert.equal(await bell.getAttribute('aria-checked'), 'false');
               assert.equal(await otherBell.getAttribute('aria-checked'), 'true');
+              const allAlarms = group.locator('.group-alarm-all');
+              assert.equal(await allAlarms.getAttribute('aria-checked'), 'mixed');
+              await group.locator('.group-header').click();
+              await allAlarms.click();
+              await page.waitForFunction(() => window.testNotificationItems?.filter(item => item.title === '吃药' && item.urgent).length === 3);
+              assert.equal(await allAlarms.getAttribute('aria-checked'), 'true');
+              await allAlarms.click();
+              await page.waitForFunction(() => window.testNotificationItems?.filter(item => item.title === '吃药' && item.urgent).length === 0);
+              assert.equal(await allAlarms.getAttribute('aria-checked'), 'false');
+              await group.locator('.group-header').click();
               const timeRow = group.locator('.group-time-row').filter({hasText:'12:30'});
               assert.deepEqual(await timeRow.locator('button').evaluateAll(buttons => buttons.map(b => b.className)), ['group-time-delete','group-time','group-alarm']);
               assert.equal(await timeRow.locator('.group-time-delete').innerText(), '−');

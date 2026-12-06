@@ -92,6 +92,9 @@
   .reminder-group-row .swipe-area{padding-block-start:8px}
   .reminder-group{position:relative;border:1px solid var(--selected-line);border-radius:var(--card-radius);background:var(--tint);min-inline-size:0}
   .reminder-group[data-collapsed="true"]::before{content:"";position:absolute;inset:-7px 10px auto;height:6px;border:1px solid var(--selected-line);border-bottom:0;border-radius:11px 11px 0 0;background:var(--selected);pointer-events:none}
+  .group-toolbar{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;padding-inline-end:6px}
+  .group-toolbar>.group-alarm{position:relative}
+  .group-toolbar>.group-alarm[aria-checked="mixed"]::after{content:"";position:absolute;right:7px;bottom:9px;width:7px;height:2px;background:currentColor;border-radius:2px}
   .group-header,.group-time,.group-action,.group-alarm,.group-time-delete{min-height:44px;border:0;background:none;color:inherit;text-align:start}
   .group-header{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-width:0;padding:12px 14px}
   .group-title{display:block;font-size:16px;font-weight:700;overflow-wrap:anywhere}
@@ -2051,13 +2054,58 @@
       }
       if (!reminders.includes(item) || isPast(item, Date.now())) return;
     }
-    item.urgent = enable;
-    if (enable) item.example = false;
+    applyAlarmSetting([item], enable, focusClass);
+  }
+
+  function applyAlarmSetting(items, enable, focusClass) {
+    for (const item of items) {
+      item.urgent = enable;
+      if (enable) item.example = false;
+    }
     persist();
-    if (focusClass) render(item.id, focusClass);
+    if (focusClass) render(items[0].id, focusClass);
     else render();
     void syncNotifications(enable);
     void syncCalendar();
+  }
+
+  const groupAlarmLabels = {
+    "zh-CN":["开启所有闹铃","关闭所有闹铃"],
+    "es-ES":["Activar todas las alarmas","Desactivar todas las alarmas"],
+    "fr-FR":["Activer toutes les alarmes","Désactiver toutes les alarmes"],
+    "de-DE":["Alle Wecker einschalten","Alle Wecker ausschalten"],
+    "ja-JP":["すべてのアラームをオン","すべてのアラームをオフ"],
+    "pt-BR":["Ativar todos os alarmes","Desativar todos os alarmes"]
+  };
+
+  function groupAlarmButton(item) {
+    const button = element("button", "group-alarm group-alarm-all");
+    button.type = "button";
+    button.setAttribute("role", "checkbox");
+    const eligible = () => membersOf(item).filter(member => !isPast(member, Date.now()));
+    const members = eligible();
+    const enabled = members.filter(member => member.urgent).length;
+    const all = members.length > 0 && enabled === members.length;
+    button.setAttribute("aria-checked", all ? "true" : enabled ? "mixed" : "false");
+    const labels = groupAlarmLabels[locale] || ["Turn on all alarms", "Turn off all alarms"];
+    button.title = labels[all ? 1 : 0];
+    button.setAttribute("aria-label", button.title);
+    button.disabled = !members.length;
+    button.innerHTML = alarmClockIcon;
+    button.addEventListener("click", async () => {
+      if (button.disabled || alarmToggles.has(item.groupId)) return;
+      const groupId = item.groupId;
+      const enable = !all;
+      alarmToggles.add(groupId);
+      try {
+        if (enable && !await allowAlarmAction()) return;
+        const remaining = eligible().filter(member => reminders.includes(member));
+        if (remaining.length) applyAlarmSetting(remaining, enable, ".group-alarm-all");
+      } finally {
+        alarmToggles.delete(groupId);
+      }
+    });
+    return button;
   }
 
   function renderReminderGroup(item, entries) {
@@ -2095,7 +2143,9 @@
       deleteGroupDialog.returnValue = "";
       deleteGroupDialog.showModal();
     });
-    group.append(header);
+    const toolbar = element("div", "group-toolbar");
+    toolbar.append(header, groupAlarmButton(item));
+    group.append(toolbar);
     area.append(removeGroup, group);
     attachSwipe(area, group, removeGroup, ".group-header");
     row.append(completionButton(item.title, done, () => setGroupDone(item, !done)), area);
