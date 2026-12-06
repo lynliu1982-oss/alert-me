@@ -128,11 +128,8 @@
   .empty{margin:0;padding:18px;color:var(--muted);border:1px dashed var(--line);border-radius:14px}
   .dock{position:fixed;bottom:0;left:0;right:0;background:linear-gradient(transparent,var(--dock) 100%);padding:16px 0 max(15px,env(safe-area-inset-bottom));z-index:2}
   .dock-inner{--gutter:clamp(.65rem,3.6vw,1.5rem)}
-  .feedback{display:flex;align-items:center;justify-content:center;margin:0 0 7px;font-size:12px;color:var(--muted);text-align:center}
+  .feedback{margin:0 0 7px;font-size:12px;color:var(--muted);text-align:center}
   .feedback:empty{display:none}
-  .feedback[hidden]{display:none}
-  .feedback.alert{padding:10px 12px;border-radius:12px;background:#ffe9df;color:var(--red);font-weight:650;cursor:pointer}
-  .feedback-dismiss{flex:none;margin-left:8px;border:0;background:transparent;color:inherit;font-size:14px;line-height:1;cursor:pointer;padding:0}
   .composer{display:flex;gap:10px;align-items:center;background:var(--surface);border:1px solid var(--composer-line,var(--selected-line));color:var(--ink);border-radius:24px;padding:8px 9px;box-shadow:0 8px 26px var(--shadow)}
   .mic,.send{display:grid;place-items:center;width:46px;height:44px;border:0;border-radius:14px;flex:none}
   .mic{background:var(--mic-bg,var(--tint));color:var(--accent)}
@@ -291,9 +288,6 @@
 <div class="dock">
   <div class="dock-inner">
     <p class="feedback" id="feedback" role="status"></p>
-    <p class="feedback" id="notification-status" role="status"><span class="feedback-text"></span><button type="button" class="feedback-dismiss" aria-label="Dismiss" hidden>❌</button></p>
-    <p class="feedback" id="calendar-status" role="status"><span class="feedback-text"></span><button type="button" class="feedback-dismiss" aria-label="Dismiss" hidden>❌</button></p>
-    <button type="button" class="filter" id="calendar-access" hidden>Enable Calendar Sync</button>
     <button type="button" class="filter" id="exact-settings" hidden>Allow Exact Notifications</button>
     <noscript><p class="feedback">Open this page in a browser with JavaScript enabled.</p></noscript>
     <form class="composer" id="composer">
@@ -391,6 +385,14 @@
   <form method="dialog" class="editor-foot">
     <button type="submit" class="pause">Cancel</button>
     <button type="button" class="save" id="alarm-settings">Open Settings</button>
+  </form>
+</dialog>
+<dialog id="permission-dialog" aria-labelledby="permission-heading">
+  <div class="editor-head"><h2 id="permission-heading">Permission Needed</h2></div>
+  <p id="permission-message"></p>
+  <form method="dialog" class="editor-foot">
+    <button type="submit" class="pause">Cancel</button>
+    <button type="button" class="save" id="permission-settings">Open Settings</button>
   </form>
 </dialog>
 <dialog id="alarm-dialog" aria-labelledby="alarm-heading">
@@ -538,6 +540,7 @@
   "Developer · Speech Diagnostics": "开发者 · 语音诊断",
   "Refresh": "刷新",
   "Alarm Access Needed": "需要闹钟权限",
+  "Permission Needed": "需要权限",
   "Allow alarm access for this app in Settings.": "请在系统设置中允许此 App 使用闹钟。",
   "Open Settings": "打开设置",
   "Cancel": "取消",
@@ -676,6 +679,7 @@
     "Developer · Speech Diagnostics": "Diagnóstico de voz",
     "Refresh": "Actualizar",
     "Alarm Access Needed": "Se requiere permiso de alarma",
+    "Permission Needed": "Permiso necesario",
     "Allow alarm access for this app in Settings.": "Permite que la app active alarmas en los ajustes.",
     "Open Settings": "Abrir ajustes",
     "Cancel": "Cancelar",
@@ -818,6 +822,7 @@
     "Developer · Speech Diagnostics": "Diagnostic vocal",
     "Refresh": "Actualiser",
     "Alarm Access Needed": "Autorisation d’alarme requise",
+    "Permission Needed": "Autorisation requise",
     "Allow alarm access for this app in Settings.": "Autorisez cette app à déclencher des alarmes dans les réglages.",
     "Open Settings": "Ouvrir les réglages",
     "Cancel": "Annuler",
@@ -960,6 +965,7 @@
     "Developer · Speech Diagnostics": "Sprachdiagnose",
     "Refresh": "Aktualisieren",
     "Alarm Access Needed": "Alarmberechtigung erforderlich",
+    "Permission Needed": "Berechtigung erforderlich",
     "Allow alarm access for this app in Settings.": "Erlaube dieser App in den Einstellungen, Alarme auszulösen.",
     "Open Settings": "Einstellungen öffnen",
     "Cancel": "Abbrechen",
@@ -1102,6 +1108,7 @@
     "Developer · Speech Diagnostics": "音声認識の診断",
     "Refresh": "更新",
     "Alarm Access Needed": "アラームの許可が必要です",
+    "Permission Needed": "許可が必要です",
     "Allow alarm access for this app in Settings.": "設定でこのアプリのアラームを許可してください。",
     "Open Settings": "設定を開く",
     "Cancel": "キャンセル",
@@ -1244,6 +1251,7 @@
     "Developer · Speech Diagnostics": "Diagnóstico de voz",
     "Refresh": "Atualizar",
     "Alarm Access Needed": "Permissão de alarme necessária",
+    "Permission Needed": "Permissão necessária",
     "Allow alarm access for this app in Settings.": "Permita que o app dispare alarmes nos ajustes.",
     "Open Settings": "Abrir ajustes",
     "Cancel": "Cancelar",
@@ -1740,25 +1748,43 @@
     catch { feedback.textContent = locale === "zh-CN" ? "当前浏览器无法保存更改。" : "This browser could not save your changes."; }
   }
 
-  const calendarStatus = document.querySelector("#calendar-status");
-  const calendarAccess = document.querySelector("#calendar-access");
   const calendarExport = document.querySelector("#export-calendar");
   const calendarFrequencies = { hour:"HOURLY", day:"DAILY", week:"WEEKLY", month:"MONTHLY", year:"YEARLY" };
   let calendarVersion = 0;
   let lastCalendarSyncAt = 0;
-  let notificationDismissed = false;
-  let calendarDismissed = false;
+  let pendingPermissionPrompt = false;
 
-  function setStatusText(node, text) {
-    node.querySelector(".feedback-text").textContent = text;
-    node.hidden = !text;
-    node.querySelector(".feedback-dismiss").hidden = !text;
+  const permissionDialog = document.querySelector("#permission-dialog");
+  const permissionMessage = document.querySelector("#permission-message");
+  const permissionSettings = document.querySelector("#permission-settings");
+
+  function showPermissionDialog(missing) {
+    if (permissionDialog.open) return Promise.resolve();
+    const lines = [];
+    if (missing.includes("notification")) lines.push(tr("Allow notifications for Remind Me in Settings."));
+    if (missing.includes("calendar")) lines.push(tr("Allow full calendar access to sync reminders automatically."));
+    if (!lines.length) return Promise.resolve();
+    permissionMessage.innerHTML = lines.join("<br>");
+    permissionDialog.showModal();
+    return new Promise(resolve => {
+      permissionDialog.addEventListener("close", resolve, { once:true });
+    });
   }
 
-  function resetStatusDismissed() {
-    notificationDismissed = false;
-    calendarDismissed = false;
-  }
+  permissionSettings.addEventListener("click", async () => {
+    permissionSettings.disabled = true;
+    try {
+      const open = alarmAccess?.openSettings || window.shijiCalendar?.openSettings;
+      if (!open) return;
+      const { opened } = await open();
+      if (opened) permissionDialog.close();
+      else permissionMessage.textContent = "Open Settings, then Apps, then RemindMe, and allow Notifications and Calendar.";
+    } catch {
+      permissionMessage.textContent = "Open Settings, then Apps, then RemindMe, and allow Notifications and Calendar.";
+    } finally {
+      permissionSettings.disabled = false;
+    }
+  });
 
   function calendarEvent(item) {
     const startsAt = Date.parse(item.date + "T" + item.time + ":00+08:00");
@@ -1767,7 +1793,7 @@
 
   async function syncCalendar(askPermission = false, deleted = []) {
     const bridge = window.shijiCalendar;
-    if (!bridge) return;
+    if (!bridge) return null;
     const version = ++calendarVersion;
     const now = lastCalendarSyncAt = Date.now();
     const actual = reminders.filter(item => !item.todo && !item.example);
@@ -1778,59 +1804,14 @@
       .filter(event => Number.isFinite(event.startsAt)).map(({id, startsAt}) => ({id, startsAt}));
     try {
       const { state, cleanupPending } = await bridge.sync(events, askPermission, removed);
-      if (version !== calendarVersion) return;
-      const needsAccess = state === "permission" || state === "settings";
-      calendarAccess.hidden = (!events.length && !cleanupPending) || !needsAccess;
-      calendarAccess.dataset.action = state === "settings" ? "settings" : "request";
-      calendarAccess.textContent = state === "settings" ? tr("Open Calendar Settings") : tr("Enable Calendar Sync");
-      let calendarText;
-      if (cleanupPending) {
-        calendarText = tr("Calendar cleanup is pending.");
-      } else if (!events.length) {
-        calendarText = "";
-      } else if (needsAccess) {
-        calendarText = tr("Allow full calendar access to sync reminders automatically.");
-      } else if (state === "restricted") {
-        calendarText = tr("Calendar access is restricted on this device.");
-      } else {
-        calendarText = "";
-      }
-      setStatusText(calendarStatus, calendarDismissed ? "" : calendarText);
-      calendarStatus.classList.toggle("alert", !cleanupPending && events.length > 0 && needsAccess);
+      if (version !== calendarVersion) return null;
+      return { state, cleanupPending };
     } catch (error) {
-      if (version !== calendarVersion) return;
-      calendarAccess.hidden = true;
-      setStatusText(calendarStatus, calendarDismissed ? "" : error.code === "NO_WRITABLE_CALENDAR"
-        ? tr("No writable default calendar. Check your calendar accounts in Settings.")
-        : tr("Could not sync to Calendar."));
-      calendarStatus.classList.remove("alert");
+      if (version !== calendarVersion) return null;
       console.error(error);
+      return null;
     }
   }
-
-  calendarAccess.addEventListener("click", async () => {
-    if (calendarAccess.dataset.action !== "settings") {
-      await syncCalendar(true);
-      return;
-    }
-    try {
-      const { opened } = await window.shijiCalendar.openSettings();
-      if (!opened) setStatusText(calendarStatus, tr("Allow full calendar access for AlertMe in Settings."));
-    } catch {
-      setStatusText(calendarStatus, tr("Allow full calendar access for AlertMe in Settings."));
-    }
-  });
-
-  calendarStatus.addEventListener("click", () => {
-    if (!calendarStatus.classList.contains("alert")) return;
-    calendarAccess.click();
-  });
-
-  calendarStatus.querySelector(".feedback-dismiss").addEventListener("click", event => {
-    event.stopPropagation();
-    calendarDismissed = true;
-    setStatusText(calendarStatus, "");
-  });
 
   calendarExport.addEventListener("click", async () => {
     const item = reminders.find(reminder => reminder.id === editingId);
@@ -1838,7 +1819,7 @@
     const event = calendarEvent(item);
     if (window.shijiCalendarEditor) {
       try { await window.shijiCalendarEditor.open(event); }
-      catch { setStatusText(calendarStatus, tr("Could not open Calendar.")); }
+      catch { feedback.textContent = tr("Could not open Calendar."); }
       return;
     }
     const stamp = time => new Date(time).toISOString().replace(/[-:]|\.\d{3}/g, "");
@@ -1857,61 +1838,29 @@
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
 
-  const notificationStatus = document.querySelector("#notification-status");
   const exactSettings = document.querySelector("#exact-settings");
   const notificationBridge = window.shijiNotifications;
   let syncVersion = 0;
 
-  notificationStatus.addEventListener("click", async () => {
-    if (!notificationStatus.classList.contains("alert")) return;
-    const open = alarmAccess?.openSettings || window.shijiCalendar?.openSettings;
-    if (!open) return;
-    try { await open(); } catch {}
-  });
-
   async function syncNotifications(askPermission = false) {
-    if (!notificationBridge) return;
+    if (!notificationBridge) return null;
     const version = ++syncVersion;
     try {
       const result = await notificationBridge.sync(reminders.filter(item => !item.todo), askPermission);
-      if (version !== syncVersion) return;
+      if (version !== syncVersion) return null;
       exactSettings.hidden = result.notification !== "inexact" && result.alarm !== "exact";
-      const alarmMessage = ({
-        unsupported: "Alarms are unavailable on this OS version.",
-        permission: tr("Allow alarm access in Settings."),
-        exact: "Allow exact notifications to use alarms.",
-        partial: tr("Some alarms could not be scheduled."),
-        cleanup: tr("Some system alarms could not be canceled.")
-      })[result.alarm];
-      const notificationMessage = ({
-        permission: tr("Allow notifications for Remind Me in Settings."),
-        inexact: tr("Notifications may be delayed.")
-      })[result.notification];
-      setStatusText(notificationStatus, notificationDismissed ? "" : [
-        alarmMessage,
-        notificationMessage
-      ].filter(Boolean).join(" "));
-      notificationStatus.classList.toggle("alert",
-        result.alarm === "permission" || result.notification === "permission");
+      return result;
     } catch (error) {
-      if (version === syncVersion) {
-        setStatusText(notificationStatus, notificationDismissed ? "" : tr("Could not schedule notifications. Check permissions and reopen the app."));
-      }
       console.error(error);
+      return null;
     }
   }
-
-  notificationStatus.querySelector(".feedback-dismiss").addEventListener("click", event => {
-    event.stopPropagation();
-    notificationDismissed = true;
-    setStatusText(notificationStatus, "");
-  });
 
   exactSettings.addEventListener("click", async () => {
     try {
       await notificationBridge.openExactSettings();
     } catch {
-      setStatusText(notificationStatus, "Allow Remind Me under Alarms & reminders in Settings.");
+      feedback.textContent = "Allow Remind Me under Alarms & reminders in Settings.";
     }
   });
   document.addEventListener("visibilitychange", () => {
@@ -2459,7 +2408,7 @@
       const item = {...source, ...schedule, id:reminderId(), done:false, reopenedOverdue:false, urgent, example:false};
       reminders.push(item);
       saved.push(item);
-      resetStatusDismissed();
+      pendingPermissionPrompt = true;
     }
   }
 
@@ -2963,7 +2912,7 @@
     if (urgent && !existing.urgent && !await allowAlarmAction()) return;
     if (!dialog.open || editingId !== existing.id) return;
     Object.assign(existing, item, { todo, urgent, example:false });
-    if (existing === manualItem) { reminders.push(existing); manualItem = null; resetStatusDismissed(); }
+    if (existing === manualItem) { reminders.push(existing); manualItem = null; if (!todo) pendingPermissionPrompt = true; }
     const saved = [existing];
     if (!todo) appendReminderTimes(existing, times, urgent, saved);
     dialog.close();
@@ -3298,7 +3247,9 @@
     return items;
   }
 
-  function saveAndShow(id, saved) {
+  async function saveAndShow(id, saved) {
+    const promptForPermissions = pendingPermissionPrompt;
+    pendingPermissionPrompt = false;
     feedback.textContent = "";
     const requested = reminders.find(item => item.id === id);
     const now = Date.now();
@@ -3312,8 +3263,14 @@
       (item.groupId && row.dataset.groupId === item.groupId))
       ?.scrollIntoView({ block:"nearest" });
     const scheduled = (saved || [item]).filter(member => !member.todo);
-    syncNotifications(scheduled.length > 0);
-    if (scheduled.length) void syncCalendar(true);
+    const notificationResult = await syncNotifications(scheduled.length > 0);
+    const calendarResult = scheduled.length ? await syncCalendar(true) : null;
+    if (promptForPermissions) {
+      const missing = [];
+      if (notificationResult?.notification === "permission") missing.push("notification");
+      if (calendarResult && (calendarResult.state === "permission" || calendarResult.state === "settings")) missing.push("calendar");
+      if (missing.length) await showPermissionDialog(missing);
+    }
   }
 
   function reminderId() {
@@ -3346,7 +3303,7 @@
     const items = prepared.map(item => ({...item,id:reminderId(),paused:false}));
     if (items.some(item => item.urgent) && (!await allowAlarmAction() || phrase.value.trim() !== text)) return;
     reminders.push(...items);
-    if (items.some(item => !item.todo)) resetStatusDismissed();
+    if (items.some(item => !item.todo)) pendingPermissionPrompt = true;
     phrase.value = "";
     phrase.blur();
     saveAndShow(items[0].id, items);
