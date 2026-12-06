@@ -35,5 +35,5 @@
 
 ### 2026-12-06 中文开发者页和系统闹钟记录
 - 分支：codex/alert-me-weather-testflight。App 提交 2f7d8d9（连点七次打开的中文开发者页及 iOS 闹钟添加记录）、22a8d81（待办操作缩短为 Remind，宽度 48 像素）。
-- 发布提交 2be13e0，版本 v20261206-1349（构建 47614881514）。上传成功，App Store Connect 处理状态 VALID。复用既有发布证书与 Alert Me CI Distribution 描述文件，已核对证书指纹与构建 47611379999 一致。运行：https://github.com/lynliu1982-oss/alert-me/actions/runs/47614881514
+- 发布提交 2be13e0，版本 v20261206-1349（构建 47614881514）。上传成功，App Store Connect 处理状态 VALID。2026-12-06 14:00 已加入外部组「测试」，Beta 提交后 Apple 返回 IN_BETA_TESTING。分发运行：https://github.com/lynliu1982-oss/alert-me/actions/runs/47615712883 。复用既有发布证书与 Alert Me CI Distribution 描述文件，已核对证书指纹与构建 47611379999 一致。运行：https://github.com/lynliu1982-oss/alert-me/actions/runs/47614881514
 - 网页预览：https://lynliu1982-oss.github.io/shiji-web-demo/?v=9b59917 。已验证中文开发者页、七次点按和待办按钮宽度。系统闹钟添加记录及响铃仍待 iPhone 真机验证。
