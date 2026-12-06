@@ -147,6 +147,7 @@ if (Capacitor.getPlatform() === "ios" && Capacitor.isPluginAvailable("ShijiAlarm
   const alarms = registerPlugin("ShijiAlarms");
   window.shijiAlarmAccess = {
     requestAccess: () => alarms.requestAccess(),
+    recentAdditions: () => alarms.recentAdditions(),
     openSettings: () => alarms.openSettings()
   };
 }

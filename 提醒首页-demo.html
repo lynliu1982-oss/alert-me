@@ -235,7 +235,9 @@
     --paper:#f5f9f1;--ink:#283e2e;--muted:#4e654d;--line:#c8d9c2;--accent:#2d5e42;--red:#97403c;--card:#fcfef8;--schedule-primary:#526830;--schedule-secondary:#416e49;
     --header:#c3d7bf;--sky:#fbfdf8;--sun:#f2f8ed;--haze:#e6f0df;--base:#cde0c7;--dock:#bed5bae8;--brand:#b9d4b6;--brand-ink:#254a32;--control:#f0f6eb;--field:#fff;--surface:#fbfdf8;--tint:#e7f0e0;--hover:#deecd5;--selected:#d1e6c7;--selected-ink:#284733;--selected-line:#95b18a;--controls-line:#c7d7c1;--completed:#edf2e8;--completed-ink:#4b604b;--on-accent:#fff;--focus-bg:#e8f2e0;--shadow:#25463225;--backdrop:#203e2980;
   }
-  #settings-dialog{max-block-size:calc(100svh - 32px);overflow:auto}
+  #settings-dialog,#developer-dialog{max-block-size:calc(100svh - 32px);overflow:auto}
+  #alarm-addition-records{padding-inline-start:1.35em}
+  #alarm-addition-records li+li{margin-block-start:.65em}
   .theme-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:8px}
   .theme-option{display:flex;align-items:center;gap:7px;line-height:1.25;overflow-wrap:anywhere}
   .theme-swatch{flex:none;width:15px;height:15px;border:1px solid var(--muted);border-radius:50%;background:linear-gradient(135deg,var(--swatch-start) 50%,var(--swatch-end) 50%)}
@@ -363,12 +365,20 @@
   </form>
 </dialog>
 <dialog id="developer-dialog" aria-labelledby="developer-heading">
-  <div class="editor-head"><h2 id="developer-heading">Developer · Speech Diagnostics</h2></div>
-  <pre id="speech-diagnostics" aria-live="polite" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre>
+  <div class="editor-head"><h2 id="developer-heading">开发者</h2></div>
+  <section aria-labelledby="alarm-additions-heading">
+    <h3 id="alarm-additions-heading">系统闹钟添加成功记录</h3>
+    <p id="alarm-addition-status" role="status"></p>
+    <ol id="alarm-addition-records" aria-label="系统闹钟添加成功记录" hidden></ol>
+  </section>
+  <section aria-labelledby="speech-diagnostics-heading">
+    <h3 id="speech-diagnostics-heading">语音诊断</h3>
+    <pre id="speech-diagnostics" aria-live="polite" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre>
+  </section>
   <form method="dialog" class="editor-foot">
-    <button type="button" class="pause" id="replay-onboarding">Replay Onboarding</button>
-    <button type="button" class="pause" id="refresh-speech-diagnostics">Refresh</button>
-    <button type="submit" class="save">Close</button>
+    <button type="button" class="pause" id="replay-onboarding">重走流程</button>
+    <button type="button" class="pause" id="refresh-speech-diagnostics">刷新</button>
+    <button type="submit" class="save">关闭</button>
   </form>
 </dialog>
 <dialog id="alarm-permission" aria-labelledby="alarm-permission-heading">
@@ -3233,13 +3243,13 @@
   async function refreshSpeechDiagnostics() {
     const version = ++diagnosticsVersion;
     const speech = window.Capacitor?.Plugins?.ShijiSpeech;
-    speechDiagnostics.textContent = "Loading speech diagnostics...";
+    speechDiagnostics.textContent = "正在读取语音诊断…";
     if (!speech?.diagnostics) {
       speechDiagnostics.textContent = [
-        "Recognition engine: " + (Recognition ? "Browser speech recognition" : "Unavailable"),
-        "Browser language: " + (navigator.language || "—"),
-        "Recognition locale: " + (Recognition ? locale : "—"),
-        "Open the iPhone app to check Apple's speech recognition locale."
+        "识别引擎：" + (Recognition ? "浏览器语音识别" : "不可用"),
+        "浏览器语言：" + (navigator.language || "—"),
+        "识别语言：" + (Recognition ? locale : "—"),
+        "在 iPhone App 中可以查看系统语音识别语言。"
       ].join("\n");
       return;
     }
@@ -3247,26 +3257,65 @@
       const info = await speech.diagnostics({ locale });
       if (version !== diagnosticsVersion) return;
       const stages = {
-        idle:"Idle", unavailable:"Native recognition unavailable", microphonePermission:"Checking microphone permission",
-        microphoneDenied:"Microphone permission denied", recordingFailed:"Could not start recording", recording:"Recording",
-        localeMatch:"Finding speech locale", unsupportedLocale:"Speech locale unsupported",
-        speechAssets:"Checking or downloading speech resources", preparing:"Preparing speech recognition", recognizing:"Transcribing speech", empty:"No speech detected", done:"Transcription complete"
+        idle:"空闲", unavailable:"系统语音识别不可用", microphonePermission:"正在检查麦克风权限",
+        microphoneDenied:"麦克风权限未开启", recordingFailed:"无法开始录音", recording:"录音中",
+        localeMatch:"正在匹配识别语言", unsupportedLocale:"不支持该识别语言",
+        speechAssets:"正在检查或下载语音资源", preparing:"正在准备语音识别", recognizing:"识别中", empty:"未检测到语音", done:"识别完成"
       };
       speechDiagnostics.textContent = [
-        "Version: " + (info.displayVersion || "—"),
-        "iPhone preferred language: " + info.preferredLanguage,
-        "Requested locale: " + info.requestedLocale,
-        "Matched locale: " + info.matchedLocale,
-        "Last used locale: " + info.lastLocale,
-        "Native recognition available: " + (info.available ? "Yes" : "No"),
-        "Latest stage: " + (stages[info.stage] || info.stage),
-        "Characters transcribed: " + info.characterCount,
-        "Time to first text (ms): " + info.firstTextMilliseconds,
-        "System error: " + info.error
+        "版本：" + (info.displayVersion || "—"),
+        "iPhone 首选语言：" + info.preferredLanguage,
+        "请求的识别语言：" + info.requestedLocale,
+        "匹配的识别语言：" + info.matchedLocale,
+        "上次使用的识别语言：" + info.lastLocale,
+        "系统语音识别可用：" + (info.available ? "是" : "否"),
+        "最近一次识别状态：" + (stages[info.stage] || info.stage),
+        "识别字数：" + info.characterCount,
+        "首次出字耗时（毫秒）：" + info.firstTextMilliseconds,
+        "系统错误：" + info.error
       ].join("\n");
     } catch {
-      if (version === diagnosticsVersion) speechDiagnostics.textContent = "Could not load native speech diagnostics.";
+      if (version === diagnosticsVersion) speechDiagnostics.textContent = "无法读取系统语音诊断。";
     }
+  }
+
+  const alarmAdditionStatus = document.querySelector("#alarm-addition-status");
+  const alarmAdditionRecords = document.querySelector("#alarm-addition-records");
+  const alarmRecordDate = new Intl.DateTimeFormat("zh-CN", {
+    dateStyle:"short", timeStyle:"medium", hour12:false, timeZone
+  });
+  let alarmDiagnosticsVersion = 0;
+
+  async function refreshAlarmAdditions() {
+    const version = ++alarmDiagnosticsVersion;
+    const access = window.shijiAlarmAccess;
+    alarmAdditionRecords.replaceChildren();
+    alarmAdditionRecords.hidden = true;
+    if (!access?.recentAdditions) {
+      alarmAdditionStatus.textContent = "在 iPhone App 中查看系统闹钟的添加结果。";
+      return;
+    }
+    alarmAdditionStatus.textContent = "正在读取系统闹钟记录…";
+    try {
+      const { records, supported } = await access.recentAdditions();
+      if (version !== alarmDiagnosticsVersion) return;
+      alarmAdditionStatus.textContent = !supported ? "系统闹钟需要 iOS 26 或更新版本。"
+        : records.length ? "最近 " + records.length + " 条成功记录" : "暂无添加成功记录。";
+      for (const record of records) {
+        const title = record.title;
+        const scheduled = alarmRecordDate.format(record.at);
+        const added = alarmRecordDate.format(record.addedAt);
+        alarmAdditionRecords.append(element("li", "", title + " · 响铃 " + scheduled + " · 添加 " + added));
+      }
+      alarmAdditionRecords.hidden = !records.length;
+    } catch {
+      if (version === alarmDiagnosticsVersion) alarmAdditionStatus.textContent = "无法读取系统闹钟记录。";
+    }
+  }
+
+  function refreshDeveloperDiagnostics() {
+    void refreshAlarmAdditions();
+    void refreshSpeechDiagnostics();
   }
 
   document.querySelector("#developer-trigger").addEventListener("click", () => {
@@ -3276,10 +3325,10 @@
     if (++developerTaps !== 7) return;
     developerTaps = 0;
     if (!developerDialog.open) developerDialog.showModal();
-    void refreshSpeechDiagnostics();
+    refreshDeveloperDiagnostics();
   });
   document.querySelector("#replay-onboarding").addEventListener("click", () => location.assign("./onboarding.html"));
-  document.querySelector("#refresh-speech-diagnostics").addEventListener("click", refreshSpeechDiagnostics);
+  document.querySelector("#refresh-speech-diagnostics").addEventListener("click", refreshDeveloperDiagnostics);
   let recognition;
   let nativeRecording = false;
   let nativeBusy = false;

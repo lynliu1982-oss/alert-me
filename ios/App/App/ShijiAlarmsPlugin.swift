@@ -21,9 +21,20 @@ class ShijiAlarmsPlugin: CAPPlugin, CAPBridgedPlugin {
     let jsName = "ShijiAlarms"
     let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "sync", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "recentAdditions", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "requestAccess", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "openSettings", returnType: CAPPluginReturnPromise)
     ]
+
+    @objc func recentAdditions(_ call: CAPPluginCall) {
+        guard #available(iOS 26.0, *) else {
+            call.resolve(["supported": false, "records": []])
+            return
+        }
+        Task { @MainActor in
+            call.resolve(["supported": true, "records": ShijiAlarmScheduler.recentAdditions()])
+        }
+    }
 
     @objc func requestAccess(_ call: CAPPluginCall) {
         guard #available(iOS 26.0, *) else {
@@ -80,6 +91,30 @@ private struct ShijiAlarmMetadata: AlarmMetadata {}
 @MainActor
 private enum ShijiAlarmScheduler {
     private static let defaultSound = "WarmMallet15s.caf"
+    private static let historyKey = "ShijiAlarmAdditionHistory"
+
+    private struct Addition: Codable {
+        let title: String
+        let at: Double
+        let addedAt: Double
+    }
+
+    private static func loadAdditions() -> [Addition] {
+        guard let data = UserDefaults.standard.data(forKey: historyKey) else { return [] }
+        return (try? JSONDecoder().decode([Addition].self, from: data)) ?? []
+    }
+
+    static func recentAdditions() -> [JSObject] {
+        loadAdditions().map { ["title": $0.title, "at": $0.at, "addedAt": $0.addedAt] }
+    }
+
+    private static func recordAddition(title: String, at: Double) {
+        let entry = Addition(title: title, at: at, addedAt: Date().timeIntervalSince1970 * 1000)
+        let records = [entry] + Array(loadAdditions().prefix(49))
+        if let data = try? JSONEncoder().encode(records) {
+            UserDefaults.standard.set(data, forKey: historyKey)
+        }
+    }
 
     struct Entry: Codable {
         let uuid: UUID
@@ -164,6 +199,7 @@ private enum ShijiAlarmScheduler {
                 defaults.set(try JSONEncoder().encode(entries), forKey: key)
                 do {
                     _ = try await manager.schedule(id: entry.uuid, configuration: configuration)
+                    recordAddition(title: title, at: at)
                 } catch {
                     entries.removeValue(forKey: id)
                     defaults.set(try JSONEncoder().encode(entries), forKey: key)
