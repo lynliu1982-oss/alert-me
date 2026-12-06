@@ -416,17 +416,20 @@ class ShijiCalendarPlugin: CAPPlugin, CAPBridgedPlugin {
 
     @objc func sync(_ call: CAPPluginCall) {
         let events = call.getArray("events", JSObject.self) ?? []
-        let removed = call.getObject("removed")
+        let removed = call.getArray("removed", JSObject.self) ?? []
         let ask = call.getBool("askPermission") ?? false
         Task { @MainActor in
             do {
                 var entries = loadEntries()
                 let desiredIDs = Set(events.compactMap { $0["id"] as? String })
-                if let id = removed?["id"] as? String, let milliseconds = removed?["startsAt"] as? Double,
-                   entries[id]?.startsAt == nil, entries[id] != nil {
+                var updatedDates = false
+                for event in removed {
+                    guard let id = event["id"] as? String, let milliseconds = event["startsAt"] as? Double,
+                          let tracked = entries[id], tracked.startsAt == nil else { continue }
                     entries[id]?.startsAt = Date(timeIntervalSince1970: milliseconds / 1000)
-                    try saveEntries(entries)
+                    updatedDates = true
                 }
+                if updatedDates { try saveEntries(entries) }
                 let hasPendingRemovals = entries.keys.contains { !desiredIDs.contains($0) }
                 var status = EKEventStore.authorizationStatus(for: .event)
                 if ask && (!events.isEmpty || hasPendingRemovals) {
@@ -538,18 +541,25 @@ class ShijiCalendarPlugin: CAPPlugin, CAPBridgedPlugin {
             guard let id = data["id"] as? String, let title = data["title"] as? String,
                   let milliseconds = data["startsAt"] as? Double,
                   let marker = URL(string: "shiji://calendar/" + id) else { continue }
-            let start = Date(timeIntervalSince1970: milliseconds / 1000)
+            let dayParts = (data["allDayDate"] as? String)?.split(separator: "-").compactMap { Int($0) } ?? []
+            let dayStart = dayParts.count == 3
+                ? Calendar.current.date(from: DateComponents(year: dayParts[0], month: dayParts[1], day: dayParts[2]))
+                : nil
+            let allDay = dayStart != nil
+            let start = dayStart ?? Date(timeIntervalSince1970: milliseconds / 1000)
+            let end = allDay
+                ? (Calendar.current.date(byAdding: .day, value: 1, to: start) ?? start.addingTimeInterval(86400))
+                : start.addingTimeInterval(1800)
             let existing = entries[id].flatMap { storedEvent($0, marker: marker, startsAt: start) }
             guard let calendar = existing?.calendar ?? store.defaultCalendarForNewEvents else {
                 throw NSError(domain: "ShijiCalendar", code: 1, userInfo: [
                     NSLocalizedDescriptionKey: "No writable calendar"
                 ])
             }
-            let end = start.addingTimeInterval(1800)
             let location = data["location"] as? String ?? ""
             let frequency = frequencies[data["repeat"] as? String ?? ""]
             let interval = max(1, data["repeatInterval"] as? Int ?? 1)
-            if let existing, existing.startDate == start, existing.endDate == end,
+            if let existing, existing.isAllDay == allDay, existing.startDate == start, existing.endDate == end,
                existing.title == title, (existing.location ?? "") == location,
                existing.recurrenceRules?.first?.frequency == frequency,
                frequency == nil || existing.recurrenceRules?.first?.interval == interval {
@@ -569,7 +579,8 @@ class ShijiCalendarPlugin: CAPPlugin, CAPBridgedPlugin {
             event.url = marker
             event.title = title
             event.location = location.isEmpty ? nil : location
-            event.timeZone = TimeZone(identifier: "Asia/Shanghai")
+            event.isAllDay = allDay
+            event.timeZone = allDay ? nil : TimeZone(identifier: "Asia/Shanghai")
             event.startDate = start
             event.endDate = end
             event.recurrenceRules = frequency.map {

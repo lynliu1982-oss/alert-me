@@ -123,8 +123,8 @@ if (Capacitor.getPlatform() === "ios") {
   const calendar = registerPlugin("ShijiCalendar");
   let calendarQueue = Promise.resolve();
   window.shijiCalendar = {
-    sync(events, askPermission, removed = null) {
-      const work = calendarQueue.then(() => calendar.sync({ events, askPermission, ...(removed ? { removed } : {}) }));
+    sync(events, askPermission, removed = []) {
+      const work = calendarQueue.then(() => calendar.sync({ events, askPermission, removed }));
       calendarQueue = work.catch(() => {});
       return work;
     },

@@ -418,7 +418,6 @@
     </fieldset>
     <fieldset class="settings-group">
       <legend>New reminders</legend>
-      <label class="settings-switch-row"><span>Add to Calendar by default</span><input type="checkbox" role="switch" data-reminder-default="calendar"></label>
       <label class="settings-switch-row"><span>Set an alarm by default</span><input type="checkbox" role="switch" data-reminder-default="alarm"></label>
     </fieldset>
   </form>
@@ -470,7 +469,6 @@
   "Business Blue": "商务蓝",
   "Forest Green": "森林绿",
   "New reminders": "新建提醒",
-  "Add to Calendar by default": "默认加入系统日历",
   "Set an alarm by default": "默认添加至闹钟",
   "Close": "关闭",
   "Save": "保存",
@@ -605,7 +603,6 @@
     "Business Blue": "Azul ejecutivo",
     "Forest Green": "Verde bosque",
     "New reminders": "Nuevos recordatorios",
-    "Add to Calendar by default": "Añadir al calendario por defecto",
     "Set an alarm by default": "Activar una alarma por defecto",
     "Close": "Cerrar",
     "Save": "Guardar",
@@ -744,7 +741,6 @@
     "Business Blue": "Bleu professionnel",
     "Forest Green": "Vert forêt",
     "New reminders": "Nouveaux rappels",
-    "Add to Calendar by default": "Ajouter au calendrier par défaut",
     "Set an alarm by default": "Activer une alarme par défaut",
     "Close": "Fermer",
     "Save": "Enregistrer",
@@ -883,7 +879,6 @@
     "Business Blue": "Businessblau",
     "Forest Green": "Waldgrün",
     "New reminders": "Neue Erinnerungen",
-    "Add to Calendar by default": "Standardmäßig zum Kalender hinzufügen",
     "Set an alarm by default": "Standardmäßig einen Alarm stellen",
     "Close": "Schließen",
     "Save": "Speichern",
@@ -1022,7 +1017,6 @@
     "Business Blue": "ビジネスブルー",
     "Forest Green": "フォレストグリーン",
     "New reminders": "新規リマインダー",
-    "Add to Calendar by default": "デフォルトでカレンダーに追加",
     "Set an alarm by default": "デフォルトでアラームを設定",
     "Close": "閉じる",
     "Save": "保存",
@@ -1161,7 +1155,6 @@
     "Business Blue": "Azul executivo",
     "Forest Green": "Verde floresta",
     "New reminders": "Novos lembretes",
-    "Add to Calendar by default": "Adicionar ao calendário por padrão",
     "Set an alarm by default": "Definir um alarme por padrão",
     "Close": "Fechar",
     "Save": "Salvar",
@@ -1325,21 +1318,12 @@
       applyTheme(theme);
     });
   }
-  const calendarDefaultKey = "alterme-calendar-default";
   const alarmDefaultKey = "alterme-alarm-default";
-  const reminderDefaults = {
-    calendar: localStorage.getItem(calendarDefaultKey) !== "off",
-    alarm: localStorage.getItem(alarmDefaultKey) === "on"
-  };
-  for (const toggle of settingsDialog.querySelectorAll("[data-reminder-default]")) {
-    const preference = toggle.dataset.reminderDefault;
-    const key = preference === "calendar" ? calendarDefaultKey : alarmDefaultKey;
-    toggle.checked = reminderDefaults[preference];
-    toggle.addEventListener("change", () => {
-      reminderDefaults[preference] = toggle.checked;
-      localStorage.setItem(key, toggle.checked ? "on" : "off");
-    });
-  }
+  const alarmDefault = settingsDialog.querySelector('[data-reminder-default="alarm"]');
+  alarmDefault.checked = localStorage.getItem(alarmDefaultKey) === "on";
+  alarmDefault.addEventListener("change", () => {
+    localStorage.setItem(alarmDefaultKey, alarmDefault.checked ? "on" : "off");
+  });
   if (location.hash === "#subscribe") {
     localStorage.setItem(onboardingKey, "1");
     location.replace("./paywall.html");
@@ -1688,8 +1672,13 @@
   }
 
   let reminders = load();
+  if (reminders.some(item => item.todo && !item.todoCalendarDate)) persist();
 
   function persist() {
+    const date = dateFormat.format(Date.now());
+    for (const item of reminders) {
+      if (item.todo && !item.todoCalendarDate) item.todoCalendarDate = date;
+    }
     try { localStorage.setItem(storageKey, JSON.stringify(reminders)); }
     catch { feedback.textContent = locale === "zh-CN" ? "当前浏览器无法保存更改。" : "This browser could not save your changes."; }
   }
@@ -1699,20 +1688,26 @@
   const calendarExport = document.querySelector("#export-calendar");
   const calendarFrequencies = { hour:"HOURLY", day:"DAILY", week:"WEEKLY", month:"MONTHLY", year:"YEARLY" };
   let calendarVersion = 0;
+  let lastCalendarSyncAt = 0;
 
   function calendarEvent(item) {
-    const startsAt = Date.parse(item.date + "T" + item.time + ":00+08:00");
-    return { id:item.id, title:item.title, startsAt, location:item.location || "", repeat:item.repeat, repeatInterval:item.repeatInterval || 1 };
+    const allDayDate = item.todo ? item.todoCalendarDate : undefined;
+    const startsAt = Date.parse((allDayDate ? allDayDate + "T00:00" : item.date + "T" + item.time) + ":00+08:00");
+    return { id:item.id, title:item.title, startsAt, allDayDate, location:item.location || "",
+      repeat:item.todo ? "none" : item.repeat, repeatInterval:item.repeatInterval || 1 };
   }
 
-  async function syncCalendar(askPermission = false, removedReminder = null) {
+  async function syncCalendar(askPermission = false, deleted = []) {
     const bridge = window.shijiCalendar;
     if (!bridge) return;
     const version = ++calendarVersion;
-    const events = reminders.filter(item => !item.todo && !item.example && item.addToCalendar !== false).map(calendarEvent)
+    const now = lastCalendarSyncAt = Date.now();
+    const actual = reminders.filter(item => !item.example);
+    const events = actual.filter(item => !isPast(item, now)).map(calendarEvent)
       .filter(event => Number.isFinite(event.startsAt));
+    const removed = actual.filter(item => isPast(item, now)).concat(deleted).map(calendarEvent)
+      .filter(event => Number.isFinite(event.startsAt)).map(({id, startsAt}) => ({id, startsAt}));
     try {
-      const removed = removedReminder && !removedReminder.todo ? calendarEvent(removedReminder) : null;
       const { state, cleanupPending } = await bridge.sync(events, askPermission, removed);
       if (version !== calendarVersion) return;
       const needsAccess = state === "permission" || state === "settings";
@@ -1885,9 +1880,16 @@
     return locale === "zh-CN" ? alertTime + " 提醒" : "At " + alertTime;
   }
 
+  function reminderTimestamp(item) {
+    return Date.parse(item.alertDate + "T" + item.alertTime + ":00+08:00");
+  }
+
+  function oneTimeReminder(item) {
+    return !item.todo && item.repeat === "none";
+  }
+
   function isPast(item, now) {
-    return item.done || (!item.todo && item.repeat === "none" &&
-      Date.parse(item.alertDate + "T" + item.alertTime + ":00+08:00") <= now);
+    return item.done || (oneTimeReminder(item) && reminderTimestamp(item) <= now);
   }
 
   function visible(item, now) {
@@ -2165,7 +2167,7 @@
       if (viaKeyboard) render(item.id, ".group-header");
       else render();
     });
-    const done = entries.every(member => member.done);
+    const done = filter === "history";
     const area = element("div", "swipe-area");
     const removeGroup = element("button", "swipe-delete", tr("Delete"));
     removeGroup.type = "button";
@@ -2181,7 +2183,7 @@
     group.append(toolbar);
     area.append(removeGroup, group);
     attachSwipe(area, group, removeGroup, ".group-header");
-    row.append(completionButton(item.title, done, () => setGroupDone(item, !done)), area);
+    row.append(completionButton(item.title, done, () => setCompletion(done ? entries : membersOf(item), !done)), area);
     if (!expanded) return row;
 
     const list = element("div", "group-times");
@@ -2239,11 +2241,27 @@
     return button;
   }
 
-  function setGroupDone(item, done) {
-    for (const member of membersOf(item)) member.done = done;
+  function setCompletion(items, done) {
+    const now = Date.now();
+    const day = 86400000;
+    const oneTime = items.filter(oneTimeReminder);
+    const postpone = done ? 0 : oneTime.reduce((days, item) => {
+      const scheduled = reminderTimestamp(item);
+      return scheduled <= now ? Math.max(days, Math.floor((now - scheduled) / day) + 1) : days;
+    }, 0);
+    if (postpone) {
+      for (const item of oneTime) {
+        item.date = shiftDate(item.date, postpone);
+        item.alertDate = shiftDate(item.alertDate, postpone);
+      }
+    }
+    for (const item of items) item.done = done;
     persist();
-    render(item.id, ".done");
-    syncNotifications(!done);
+    const [item] = items;
+    if (!done && filter === "history") changeFilter(item.todo ? "todo" : "pending");
+    else render(item.id, ".done");
+    void syncNotifications(!done);
+    void syncCalendar(!done);
   }
 
   const slotDialog = document.querySelector("#slot-dialog");
@@ -2293,7 +2311,7 @@
     pendingGroupDeletion = undefined;
   });
 
-  async function deleteReminderGroup(item) {
+  function deleteReminderGroup(item) {
     const members = membersOf(item);
     if (!reminders.includes(item)) return;
     const ids = new Set(members.map(member => member.id));
@@ -2302,7 +2320,7 @@
     persist();
     render(item.id, ".group-header");
     void syncNotifications();
-    for (const member of members) await syncCalendar(false, member);
+    void syncCalendar(false, members);
   }
 
   function deleteReminderSlot(removed) {
@@ -2316,7 +2334,7 @@
     persist();
     render(siblings[0]?.id, siblings.length === 1 ? ".title-button" : ".group-header");
     void syncNotifications();
-    void syncCalendar(false, removed);
+    void syncCalendar(false, [removed]);
   }
 
   slotRemove.addEventListener("click", () => {
@@ -2475,13 +2493,9 @@
           if (!event.target.closest("button, select, label")) openEditor(item);
         });
       }
-      const done = completionButton(item.title, Boolean(item.done), () => {
-        item.done = !item.done;
-        persist();
-        syncNotifications(!item.done);
-        render(item.id, ".done");
-      });
-      if (item.done) {
+      const completed = isPast(item, now);
+      const done = completionButton(item.title, completed, () => setCompletion([item], !completed));
+      if (completed) {
         for (const control of card.querySelectorAll("button, select")) control.disabled = true;
         row.append(done, card);
         cards.append(row);
@@ -2499,7 +2513,7 @@
         persist();
         render(item.id, ".title-button");
         void syncNotifications();
-        void syncCalendar(false, item);
+        void syncCalendar(false, [item]);
       });
       swipeArea.append(remove, card);
       attachSwipe(swipeArea, card, remove);
@@ -2603,7 +2617,7 @@
       fields.alertTime.value = fields.time.value = clockFormat.format(nextHour);
       fields.repeat.value = "none";
     }
-    editedAlarm = create || convertingTodo ? reminderDefaults.alarm : !item.todo && Boolean(item.urgent);
+    editedAlarm = create || convertingTodo ? alarmDefault.checked : !item.todo && Boolean(item.urgent);
     updateAlarmChoice();
     updateEditorKind(Boolean(editingTodo), create);
     alarmChoice.disabled = editingGroup;
@@ -2759,7 +2773,6 @@
     if (urgent && !existing.urgent && !await allowAlarmAction()) return;
     if (!dialog.open || editingId !== existing.id) return;
     Object.assign(existing, item, { todo, urgent, example:false });
-    if (!todo && (existing === manualItem || convertingTodo)) existing.addToCalendar = reminderDefaults.calendar;
     if (existing === manualItem) { reminders.push(existing); manualItem = null; }
     const saved = [existing];
     if (!todo) appendReminderTimes(existing, times, urgent, saved);
@@ -3019,8 +3032,7 @@
       title:title || tr("New Reminder"),
       date, time, alertDate:dateFormat.format(alert), alertTime:clockFormat.format(alert),
       location:place?.[1].trim() || "", repeat, repeatInterval:customUnit ? interval : 1,
-      addToCalendar:reminderDefaults.calendar,
-      urgent:!noAlarm && (Boolean(alarm) || reminderDefaults.alarm)
+      urgent:!noAlarm && (Boolean(alarm) || alarmDefault.checked)
     };
   }
 
@@ -3107,7 +3119,7 @@
       ?.scrollIntoView({ block:"nearest" });
     const scheduled = (saved || [item]).filter(member => !member.todo);
     syncNotifications(scheduled.length > 0);
-    if (scheduled.length) syncCalendar(scheduled.some(member => member.addToCalendar !== false));
+    void syncCalendar(true);
   }
 
   function reminderId() {
@@ -3285,7 +3297,16 @@
   render();
   syncNotifications();
   syncCalendar();
-  setInterval(() => { if (!dialog.open && !timingDialog.open && !alarmDialog.open && !closeSwipe && !cards.contains(document.activeElement)) render(); }, 30000);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") void syncCalendar();
+  });
+  setInterval(() => {
+    if (!dialog.open && !timingDialog.open && !alarmDialog.open && !closeSwipe && !cards.contains(document.activeElement)) render();
+    if (!window.shijiCalendar || document.visibilityState !== "visible") return;
+    const now = Date.now();
+    if (reminders.some(item => !item.done && !item.example && oneTimeReminder(item) &&
+      reminderTimestamp(item) > lastCalendarSyncAt && reminderTimestamp(item) <= now)) void syncCalendar();
+  }, 30000);
 </script>
 </body>
 </html>

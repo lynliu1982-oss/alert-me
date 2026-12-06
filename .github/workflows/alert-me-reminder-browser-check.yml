@@ -51,6 +51,10 @@ jobs:
                   await new Promise(resolve => setTimeout(resolve, 900));
                   return {notification:null,alarm:null};
                 } };
+                window.shijiCalendar = { sync: async (events, ask, removed) => {
+                  window.testCalendar = {events, removed};
+                  return {state:'ready', cleanupPending:false};
+                } };
                 localStorage.setItem("alterme-language-v1", "zh-CN");
                 localStorage.setItem("alterme-onboarding-v1", "1");
                 if (!localStorage.getItem("shiji-home-demo-v1")) localStorage.setItem("shiji-home-demo-v1", "[]");
@@ -134,12 +138,18 @@ jobs:
               assert.deepEqual(await group.locator('.group-time').allTextContents(), ['08:00','17:00']);
               await page.waitForFunction(() => !window.testNotificationItems.some(item => item.title === '吃药' && item.alertTime === '12:30'));
               await group.locator('.group-header').click();
+              await allAlarms.click();
+              await page.waitForFunction(() => window.testCalendar.events.filter(item => item.title === '吃药').length === 2);
               await group.locator('button.done').click();
-              await page.waitForFunction(() => window.testNotificationItems.filter(item => item.title === '吃药').every(item => item.done));
+              await page.waitForFunction(() => window.testCalendar.events.every(item => item.title !== '吃药'));
+              await page.waitForFunction(() => window.testNotificationItems.filter(item => item.title === '吃药').every(item => item.done && item.urgent));
               assert.equal(await group.count(), 0);
               await page.locator('button[data-filter="history"]').click();
               assert.equal(await group.locator('button.done').getAttribute('aria-pressed'), 'true');
               await group.locator('button.done').click();
+              await page.waitForFunction(() =>
+                window.testCalendar.events.filter(item => item.title === '吃药').length === 2 &&
+                window.testNotificationItems.filter(item => item.title === '吃药' && !item.done && item.urgent).length === 2);
               await page.locator('button[data-filter="all"]').click();
               assert.match(await group.locator('.group-summary').innerText(), /08:00.*17:00/);
               const groupDeleteDialog = page.locator('#delete-group-dialog');
@@ -165,6 +175,17 @@ jobs:
               await group.waitFor({state:'detached'});
               assert.equal(await plant.count(), 1);
               await page.waitForFunction(() => !window.testNotificationItems.some(item => item.title === '吃药'));
+              await page.waitForFunction(() => !window.testCalendar.events.some(item => item.title === '吃药'));
+              await page.locator('button[data-filter="todo"]').click();
+              await page.locator('#phrase').fill('去取快递');
+              await page.locator('#composer button[type=submit]').click();
+              const todo = page.locator('.reminder-row', {hasText:'去取快递'});
+              await page.waitForFunction(() => window.testCalendar.events.some(item => item.title === '去取快递' && item.allDayDate));
+              await todo.locator('button.done').click();
+              await page.waitForFunction(() => !window.testCalendar.events.some(item => item.title === '去取快递'));
+              await page.locator('button[data-filter="history"]').click();
+              await todo.locator('button.done').click();
+              await page.waitForFunction(() => window.testCalendar.events.some(item => item.title === '去取快递' && item.allDayDate));
               const touch = await browser.newPage({
                 hasTouch:true, isMobile:true, viewport:{width:390,height:844}, locale:'zh-CN'
               });
