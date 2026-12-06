@@ -57,7 +57,12 @@ jobs:
                 } };
                 localStorage.setItem("alterme-language-v1", "zh-CN");
                 localStorage.setItem("alterme-onboarding-v1", "1");
-                if (!localStorage.getItem("shiji-home-demo-v1")) localStorage.setItem("shiji-home-demo-v1", "[]");
+                if (!localStorage.getItem("shiji-home-demo-v1")) {
+                  localStorage.setItem("shiji-home-demo-v1", JSON.stringify([{
+                    id:"overdue-completion-test", title:"过期恢复测试", date:"2020-01-01", alertDate:"2020-01-01",
+                    time:"09:30", alertTime:"09:30", repeat:"none", done:true, todo:false, urgent:true
+                  }]));
+                }
               });
               await page.goto('http://127.0.0.1:' + server.address().port);
               await page.locator('#manual-add').click();
@@ -189,6 +194,31 @@ jobs:
               await todo.locator('button.done').click();
               await todo.waitFor();
               assert.equal(await page.evaluate(() => window.testCalendar.events.some(item => item.title === '去取快递')), false);
+              await page.locator('button[data-filter="history"]').click();
+              const overdue = page.locator('.reminder-row', {hasText:'过期恢复测试'});
+              await overdue.locator('button.done').click();
+              await overdue.waitFor();
+              assert.equal(await page.locator('button[data-filter="pending"]').getAttribute('aria-pressed'), 'true');
+              assert.equal(await overdue.locator('button.done').getAttribute('aria-pressed'), 'false');
+              const restored = await page.evaluate(() => JSON.parse(localStorage.getItem('shiji-home-demo-v1'))
+                .find(item => item.id === 'overdue-completion-test'));
+              assert.equal(restored.date, '2020-01-01');
+              assert.equal(restored.alertDate, '2020-01-01');
+              assert.equal(restored.alertTime, '09:30');
+              assert.equal(await page.evaluate(() => window.testCalendar.events.some(item => item.id === 'overdue-completion-test')), false);
+              await overdue.locator('button.done').click();
+              await page.locator('button[data-filter="history"]').click();
+              const doneCard = overdue.locator('.card');
+              await doneCard.scrollIntoViewIfNeeded();
+              const doneBox = await doneCard.boundingBox();
+              await page.mouse.move(doneBox.x + 25, doneBox.y + doneBox.height / 2);
+              await page.mouse.down();
+              await page.mouse.move(doneBox.x + 105, doneBox.y + doneBox.height / 2, {steps:8});
+              await page.mouse.up();
+              await overdue.locator('.swipe-delete').click();
+              await overdue.waitFor({state:'detached'});
+              assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('shiji-home-demo-v1'))
+                .some(item => item.id === 'overdue-completion-test')), false);
               const touch = await browser.newPage({
                 hasTouch:true, isMobile:true, viewport:{width:390,height:844}, locale:'zh-CN'
               });
