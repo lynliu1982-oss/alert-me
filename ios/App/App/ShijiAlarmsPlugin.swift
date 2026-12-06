@@ -92,6 +92,7 @@ private struct ShijiAlarmMetadata: AlarmMetadata {}
 private enum ShijiAlarmScheduler {
     private static let defaultSound = "WarmMallet15s.caf"
     private static let historyKey = "ShijiAlarmAdditionHistory"
+    private static let historyLimit = 10
 
     private struct Addition: Codable {
         let title: String
@@ -101,7 +102,8 @@ private enum ShijiAlarmScheduler {
 
     private static func loadAdditions() -> [Addition] {
         guard let data = UserDefaults.standard.data(forKey: historyKey) else { return [] }
-        return (try? JSONDecoder().decode([Addition].self, from: data)) ?? []
+        let records = (try? JSONDecoder().decode([Addition].self, from: data)) ?? []
+        return Array(records.prefix(historyLimit))
     }
 
     static func recentAdditions() -> [JSObject] {
@@ -110,7 +112,7 @@ private enum ShijiAlarmScheduler {
 
     private static func recordAddition(title: String, at: Double) {
         let entry = Addition(title: title, at: at, addedAt: Date().timeIntervalSince1970 * 1000)
-        let records = [entry] + Array(loadAdditions().prefix(49))
+        let records = [entry] + Array(loadAdditions().prefix(historyLimit - 1))
         if let data = try? JSONEncoder().encode(records) {
             UserDefaults.standard.set(data, forKey: historyKey)
         }
