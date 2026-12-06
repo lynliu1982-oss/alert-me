@@ -63,11 +63,19 @@ async function sync(items, askPermission) {
   if (!android && planned.length && askPermission && permission.display !== "granted") {
     permission = await LocalNotifications.requestPermissions();
   }
-  const status = notification => ({
-    notification,
-    alarm: alarm.state,
-    usedAlarm: alarm.scheduled.size > 0
-  });
+  const status = notification => {
+    const alarmByItem = {};
+    for (const { item, at } of occurrences) {
+      if (alarm.scheduled.has(item.id + ":" + at)) alarmByItem[item.id] = true;
+    }
+    return {
+      notification,
+      alarm: alarm.state,
+      usedAlarm: alarm.scheduled.size > 0,
+      alarmCount: alarm.scheduled.size,
+      alarmByItem
+    };
+  };
 
   const pending = (await LocalNotifications.getPending()).notifications
     .filter(({ id }) => id >= idBase && id < idBase + maxPending);
