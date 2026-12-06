@@ -32,3 +32,8 @@
 - 分支：codex/alert-me-weather-testflight；提交：84c5849（两处：①展开的折叠卡点卡片外空白处自动收起，卡片内和弹窗内点按不收；②notifications.js 的 sync 结果新增 alarmByItem/alarmCount，页面每条提醒/每个折叠成员在闹钟开关旁显示「已设/未设/同步中…」，折叠卡头部显示「已设 x/y」，状态行在全部设好时显示「系统闹钟已设 N 个」）。
 - 构建 47611379999（84c5849），2026-12-06 13:08 上传，VALID，已进外部组「测试」；beta 审核 WAITING_FOR_REVIEW，批后外部测试者可见。运行：https://github.com/lynliu1982-oss/alert-me/actions/runs/47611379999（1 分 55 秒全绿）。上一轮构建 47610528213（2324371，折叠提醒新时间继承闹钟开关）仍在组里可装。
 - 待真机验证：①展开的折叠卡点空白处自动收起；②设好闹钟后每条提醒旁立即显示「已设」，不开闹钟的不显示；③折叠卡头部显示「已设 x/y」；④状态行显示「系统闹钟已设 N 个」；⑤上轮修复：给已开闹钟的提醒新加时间，新时间跟着响。
+
+### 2026-12-06 中文开发者页和系统闹钟记录
+- 分支：codex/alert-me-weather-testflight。App 提交 2f7d8d9（连点七次打开的中文开发者页及 iOS 闹钟添加记录）、22a8d81（待办操作缩短为 Remind，宽度 48 像素）。
+- 发布提交 2be13e0，版本 v20261206-1349（构建 47614881514）。上传成功，App Store Connect 处理状态 VALID。复用既有发布证书与 Alert Me CI Distribution 描述文件，已核对证书指纹与构建 47611379999 一致。运行：https://github.com/lynliu1982-oss/alert-me/actions/runs/47614881514
+- 网页预览：https://lynliu1982-oss.github.io/shiji-web-demo/?v=9b59917 。已验证中文开发者页、七次点按和待办按钮宽度。系统闹钟添加记录及响铃仍待 iPhone 真机验证。
