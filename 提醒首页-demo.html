@@ -65,19 +65,19 @@
   .title-button{font:inherit;text-align:left;border:0;padding:0;background:none;overflow-wrap:anywhere;max-width:100%}
   .title-button:hover{text-decoration:underline;text-underline-offset:4px}
   .event-date{align-self:stretch;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:4px;min-inline-size:3.5rem;padding:7px 9px;border-radius:13px;background:var(--tint);color:var(--accent);font-variant-numeric:tabular-nums;white-space:nowrap}
-  .todo-convert{grid-column:2;align-self:center;justify-self:end;min-height:44px;padding:0 2px;border:0;background:none;color:var(--accent);font-size:13px;white-space:nowrap}
+  .todo-convert{grid-column:2;align-self:center;justify-self:end;inline-size:var(--card-alarm-width);min-height:44px;padding:0 2px;border:0;background:none;color:var(--accent);font-size:11px;line-height:1.2;text-align:center;white-space:normal;overflow-wrap:anywhere}
   .todo-convert:hover{text-decoration:underline}
   .todo-label{background:#e4f2e5;color:#355e3e}
   .event-date strong{font-size:19px;letter-spacing:-.035em}
   .event-date span{color:var(--muted);font-size:12px}
-  .card-body{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;column-gap:8px}
+  .card-body{--card-alarm-width:48px;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;column-gap:8px}
   .settings{grid-column:1;margin-top:5px;font-size:12px}
   .schedule-settings{min-inline-size:0;display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px}
   .repeat{display:flex;align-items:center;white-space:nowrap}
   .repeat select{min-height:30px;padding:0 2px;background:transparent;border:0;color:var(--ink);font-size:12px}
   .repeat select,.fields select[name="repeat"]{-webkit-appearance:none;appearance:none}
   .alarm-toggle{display:grid;justify-items:center;gap:2px;border:0;background:none;color:var(--muted);padding:0}
-  .alarm-icon{display:grid;place-items:center;width:48px;height:44px;border:1px solid transparent;border-radius:9px}
+  .alarm-icon{display:grid;place-items:center;width:var(--card-alarm-width,48px);height:44px;border:1px solid transparent;border-radius:9px}
   .alarm-control{grid-column:2;grid-row:1 / span 2;align-self:center;display:grid;justify-items:center;gap:2px;color:var(--muted);font-size:11px;white-space:nowrap}
   .alarm-toggle svg{width:27px;height:27px}
   .alarm-toggle[aria-checked="true"] .alarm-icon,.group-alarm[aria-checked="true"] .alarm-icon{border-color:#eed2c8;background:#ffe9df;color:var(--red)}
@@ -553,6 +553,7 @@
   "Remove Alarm": "取消闹钟",
   "Set Alarm": "设为闹钟",
   "Convert to Reminder": "设为提醒",
+  "Remind": "设为提醒",
   "Reopen": "恢复",
   "Complete": "办结",
   "Delete": "删除",
@@ -686,6 +687,7 @@
     "Remove Alarm": "Quitar alarma",
     "Set Alarm": "Configurar alarma",
     "Convert to Reminder": "Convertir en recordatorio",
+    "Remind": "Avisar",
     "Reopen": "Reabrir",
     "Complete": "Completar",
     "Delete": "Eliminar",
@@ -824,6 +826,7 @@
     "Remove Alarm": "Supprimer l’alarme",
     "Set Alarm": "Régler une alarme",
     "Convert to Reminder": "Convertir en rappel",
+    "Remind": "Rappel",
     "Reopen": "Rouvrir",
     "Complete": "Terminer",
     "Delete": "Supprimer",
@@ -962,6 +965,7 @@
     "Remove Alarm": "Alarm entfernen",
     "Set Alarm": "Alarm stellen",
     "Convert to Reminder": "In Erinnerung umwandeln",
+    "Remind": "Erinnern",
     "Reopen": "Erneut öffnen",
     "Complete": "Erledigen",
     "Delete": "Löschen",
@@ -1100,6 +1104,7 @@
     "Remove Alarm": "アラームを解除",
     "Set Alarm": "アラームを設定",
     "Convert to Reminder": "リマインダーに変換",
+    "Remind": "通知する",
     "Reopen": "再開",
     "Complete": "完了にする",
     "Delete": "削除",
@@ -1238,6 +1243,7 @@
     "Remove Alarm": "Remover alarme",
     "Set Alarm": "Definir alarme",
     "Convert to Reminder": "Converter em lembrete",
+    "Remind": "Lembrar",
     "Reopen": "Reabrir",
     "Complete": "Concluir",
     "Delete": "Excluir",
@@ -2564,8 +2570,9 @@
         settings.append(scheduleSettings);
         body.append(settings, alarmControl);
       } else if (!item.done) {
-        const convert = element("button", "todo-convert", tr("Convert to Reminder"));
+        const convert = element("button", "todo-convert", tr("Remind"));
         convert.type = "button";
+        convert.setAttribute("aria-label", tr("Convert to Reminder"));
         convert.addEventListener("click", () => openEditor(item, true));
         body.append(convert);
       }
