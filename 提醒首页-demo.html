@@ -148,6 +148,11 @@
   .close{background:none;border:0;font-size:23px;line-height:1}
   .fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
   .fields :is(label,.form-field){display:grid;gap:5px;font-size:12px;color:var(--muted);min-width:0}
+  .fields .calendar-switch{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px}
+  .fields .calendar-switch input{appearance:none;-webkit-appearance:none;position:relative;flex:none;width:44px;height:26px;margin:0;border:1px solid var(--switch-line,var(--muted));border-radius:20px;background:var(--switch-bg,var(--tint));cursor:pointer}
+  .fields .calendar-switch input::after{content:"";position:absolute;inset-block-start:2px;inset-inline-start:2px;width:20px;height:20px;border-radius:50%;background:white}
+  .fields .calendar-switch input:checked{background:var(--accent);border-color:var(--accent)}
+  .fields .calendar-switch input:checked::after{inset-inline-start:20px}
   #alarm-choice{text-align:start}
   .fields .wide{grid-column:1/-1}
   .fields input:not([type=checkbox]),.fields select,.fields #alarm-choice{display:block;inline-size:100%;min-inline-size:0;max-inline-size:100%;block-size:42px;font-size:16px;border:1px solid var(--line);padding:0 8px;border-radius:8px;background:var(--field);color:var(--ink)}
@@ -331,6 +336,7 @@
         </div>
       </fieldset>
       <div class="form-field" data-scheduled><span id="alarm-choice-label">Alarm</span><button type="button" id="alarm-choice" aria-haspopup="dialog" aria-labelledby="alarm-choice-label alarm-choice">No Alarm</button></div>
+      <label class="wide calendar-switch" data-scheduled><span id="calendar-label">Add to Calendar</span><input type="checkbox" name="calendar" role="switch" checked></label>
     </div>
     <div class="editor-foot">
       <div class="create-kind" id="create-kind" role="group" aria-label="Event Type" hidden>
@@ -1607,6 +1613,7 @@
   const pauseButton = editor.querySelector(".editor-foot .pause");
   const alarmDialog = document.querySelector("#alarm-dialog");
   const alarmChoice = document.querySelector("#alarm-choice");
+  const calendarLabel = document.querySelector("#calendar-label");
   const alarmOptions = document.querySelector("#alarm-form").elements.ring;
   const alarmAccess = window.shijiAlarmAccess;
   const alarmPermission = document.querySelector("#alarm-permission");
@@ -1713,9 +1720,9 @@
     const version = ++calendarVersion;
     const now = lastCalendarSyncAt = Date.now();
     const actual = reminders.filter(item => !item.todo && !item.example);
-    const events = actual.filter(item => !isPast(item, now)).map(calendarEvent)
+    const events = actual.filter(item => !isPast(item, now) && item.calendar !== false).map(calendarEvent)
       .filter(event => Number.isFinite(event.startsAt));
-    const removed = actual.filter(item => isPast(item, now)).concat(deleted.filter(item => !item.todo)).map(calendarEvent)
+    const removed = actual.filter(item => isPast(item, now) || item.calendar === false).concat(deleted.filter(item => !item.todo)).map(calendarEvent)
       .filter(event => Number.isFinite(event.startsAt)).map(({id, startsAt}) => ({id, startsAt}));
     try {
       const { state, cleanupPending } = await bridge.sync(events, askPermission, removed);
@@ -2714,6 +2721,8 @@
     customAlertTime = false;
     const editingTodo = item.todo && !convertingTodo;
     for (const name of ["title", "date", "time", "alertDate", "alertTime", "repeat"]) fields[name].value = item[name] || "";
+    fields.calendar.checked = item.calendar !== false;
+    calendarLabel.textContent = tr("Add to Calendar");
     fields.repeatInterval.value = item.repeatInterval || 1;
     fields.repeatUnit.value = repeatUnits[item.repeat] ? item.repeat : "day";
     if (usesCustomRepeat(item.repeat, item.repeatInterval)) fields.repeat.value = "custom";
@@ -2728,7 +2737,7 @@
     updateEditorKind(Boolean(editingTodo), create);
     alarmChoice.disabled = editingGroup;
     if (editingGroup) {
-      for (const field of [fields.date, fields.time, fields.alertDate, fields.alertTime, alarmChoice]) {
+      for (const field of [fields.date, fields.time, fields.alertDate, fields.alertTime, fields.calendar, alarmChoice]) {
         field.disabled = true;
         field.parentElement.hidden = true;
       }
@@ -2847,6 +2856,7 @@
   editor.addEventListener("submit", async event => {
     event.preventDefault();
     const item = Object.fromEntries(new FormData(editor));
+    if (!fields.calendar.disabled) item.calendar = fields.calendar.checked;
     item.title = item.title.trim();
     if (!item.title) {
       fields.title.value = "";
