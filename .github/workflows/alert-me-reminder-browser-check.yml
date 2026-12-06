@@ -165,6 +165,36 @@ jobs:
               await group.waitFor({state:'detached'});
               assert.equal(await plant.count(), 1);
               await page.waitForFunction(() => !window.testNotificationItems.some(item => item.title === '吃药'));
+              const touch = await browser.newPage({
+                hasTouch:true, isMobile:true, viewport:{width:390,height:844}, locale:'zh-CN'
+              });
+              touch.setDefaultTimeout(6000);
+              touch.on('pageerror', error => errors.push(error.message));
+              await touch.addInitScript(() => {
+                localStorage.setItem("alterme-language-v1", "zh-CN");
+                localStorage.setItem("alterme-onboarding-v1", "1");
+                localStorage.setItem("shiji-home-demo-v1", "[]");
+              });
+              await touch.goto('http://127.0.0.1:' + server.address().port);
+              await touch.locator('#phrase').fill('每天8点12点17点提醒我吃药');
+              await touch.locator('#composer button[type=submit]').tap();
+              const touchGroup = touch.locator('.reminder-group-row', {hasText:'吃药'});
+              await touchGroup.locator('.group-header').tap();
+              const touchMaster = touchGroup.locator('.group-alarm-all');
+              const touchChild = touchGroup.locator('.group-time-row .group-alarm').first();
+              const children = touchGroup.locator('.group-time-row .group-alarm');
+              const checked = buttons => buttons.evaluateAll(nodes => nodes.map(node => node.getAttribute('aria-checked')));
+              await touchChild.tap();
+              assert.deepEqual(await checked(children), ['true','false','false']);
+              await touchChild.tap();
+              assert.deepEqual(await checked(children), ['false','false','false']);
+              await touchMaster.tap();
+              assert.deepEqual(await checked(children), ['true','true','true']);
+              await touchMaster.tap();
+              assert.deepEqual(await checked(children), ['false','false','false']);
+              assert.equal(await touchMaster.getAttribute('aria-checked'), 'false');
+              assert.equal(await touchGroup.locator('.group-header').getAttribute('aria-expanded'), 'true');
+              await touch.close();
               assert.deepEqual(errors, []);
               console.log('Browser passed: manual multi-time creation, one-time edit, reload, combined language input and separate task.');
             } finally {
