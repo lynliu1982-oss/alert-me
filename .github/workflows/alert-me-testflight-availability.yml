@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Read both builds and their test groups
+      - name: List test group names for Alert Me
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
@@ -48,22 +48,6 @@ jobs:
             return body.data;
           }
 
-          const app = '6841017711';
-          const groups = await api('betaGroups?' + new URLSearchParams({'filter[app]':app}));
-          const versions = ['47332425544','47349041667'];
-          const relevant = groups.filter(g => g.attributes.name === '测试' || g.attributes.isInternalGroup);
-          const appBuilds = await api('builds?' + new URLSearchParams({'filter[app]':app,'filter[version]':versions.join(',')}));
-          for (const b of appBuilds) {
-            const detail = (await api('builds/' + b.id + '/buildBetaDetail')).attributes;
-            console.log('BUILD_STATE ' + JSON.stringify({version:b.attributes.version, processing:b.attributes.processingState, expired:b.attributes.expired, minimumOS:b.attributes.minOsVersion, internal:detail.internalBuildState, external:detail.externalBuildState, autoNotify:detail.autoNotifyEnabled}));
-            const review = await api('builds/' + b.id + '/betaAppReviewSubmission').catch(() => null);
-            if (review) console.log('REVIEW_STATE ' + JSON.stringify({version:b.attributes.version,state:review.attributes.betaReviewState}));
-          }
-          for (const group of relevant) {
-            const path = 'betaGroups/' + group.id;
-            const [members, builds] = await Promise.all([api(path + '/betaTesters?limit=200'),api(path + '/builds?limit=200')]);
-            const states = {};
-            for (const m of members) { const state = m.attributes.state || 'unknown'; states[state] = (states[state] || 0) + 1; }
-            console.log('GROUP_STATE ' + JSON.stringify({group:group.attributes.name, internal:group.attributes.isInternalGroup, allBuilds:group.attributes.hasAccessToAllBuilds, publicLinkEnabled:group.attributes.publicLinkEnabled, members:members.length, memberStates:states, versions:builds.map(b => b.attributes.version).filter(v => versions.includes(v))}));
-          }
+          const groups = await api('betaGroups?' + new URLSearchParams({'filter[app]':'6841017711',limit:200}));
+          console.log('TEST_GROUP_NAMES ' + JSON.stringify(groups.map(g => ({name:g.attributes.name,internal:g.attributes.isInternalGroup}))));
           JS
