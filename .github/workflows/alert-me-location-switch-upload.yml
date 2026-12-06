@@ -71,15 +71,15 @@ jobs:
           ditto -x -k AlertMe-TestFlight.ipa verified-app
           app=verified-app/Payload/App.app
           [[ $(/usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" "$app/Info.plist") == com.lennywang1331.elertme ]]
-          [[ $(/usr/libexec/PlistBuddy -c "Print CFBundleVersion" "$app/Info.plist") == 47598085417 ]]
-          [[ $(/usr/libexec/PlistBuddy -c "Print AlterMeDisplayVersion" "$app/Info.plist") == v20261206-1025 ]]
+          [[ $(/usr/libexec/PlistBuddy -c "Print CFBundleVersion" "$app/Info.plist") == 47601792045 ]]
+          [[ $(/usr/libexec/PlistBuddy -c "Print AlterMeDisplayVersion" "$app/Info.plist") == v20261206-1109 ]]
           grep -Fq 'getLocationAuthorization' "$app/public/index.html"
-          grep -Fq 'syncCalendar(false, item)' "$app/public/index.html"
+          grep -Fq 'syncCalendar(false, [item])' "$app/public/index.html"
           [[ $(shasum -a 256 "$app/WarmMallet15s.caf" | cut -d ' ' -f 1) == 84875dcccbc212fb9ee20e1fab700227f1537ab95af2443450aff64f2cc318de ]]
           grep -Fq 'function draftTimeList(' "$app/public/index.html"
           grep -Fq 'function additionalTimeValues(' "$app/public/index.html"
           grep -Fq 'id="delete-group-dialog"' "$app/public/index.html"
-          grep -Fq 'alarm.innerHTML = alarmClockIcon' "$app/public/index.html"
+          grep -Fq "alarm.innerHTML = '<span class=\"alarm-icon\">' + alarmClockIcon + '</span>'" "$app/public/index.html"
           grep -Fq '#c92332' "$app/public/index.html"
           codesign --verify --deep --strict "$app"
           issuer=$(cat asc-issuer-id)
@@ -128,7 +128,7 @@ jobs:
           }
 
           const app = '6841017711';
-          const version = '47598085417';
+          const version = '47601792045';
           const groups = await api('betaGroups?' + new URLSearchParams({'filter[app]':app}));
           const externalGroup = groups.find(g => g.attributes.name === '测试' && g.attributes.isInternalGroup === false);
           if (!externalGroup) throw Error('The external TestFlight group 测试 could not be found.');
@@ -168,7 +168,7 @@ jobs:
           } else if (state.externalBuildState === 'READY_FOR_BETA_SUBMISSION') {
             const localizations = await api(buildPath + '/betaBuildLocalizations');
             const english = localizations.find(x => x.attributes.locale === 'en-US');
-            const whatsNew = 'Expand an event with multiple reminders. The clock button is on the right and the red minus on the left deletes only that time. Swipe the collapsed event to the right to delete the whole event.';
+            const whatsNew = 'Only active reminders with a scheduled time sync to Calendar. The clock button is on the right and the red minus on the left deletes only that time. Swipe the collapsed event to the right to delete the whole event.';
             if (!english) {
               await api('betaBuildLocalizations','POST',{type:'betaBuildLocalizations',attributes:{locale:'en-US',whatsNew},relationships:{build:{data:{type:'builds',id:build.id}}}});
             } else if (!english.attributes.whatsNew?.trim()) {
