@@ -1912,10 +1912,11 @@
     return item.done || (!item.reopenedOverdue && isPast(item, now));
   }
 
-  function visible(item, now) {
-    if (filter === "todo") return item.todo && !item.done;
-    if (filter === "history") return isCompleted(item, now);
-    return !isCompleted(item, now) && (filter === "all" || !item.todo);
+  function visible(item, now, tab = filter) {
+    if (tab === "todo") return item.todo && !item.done;
+    if (tab === "history") return isCompleted(item, now);
+    if (tab === "pending") return !item.todo && !isPast(item, now);
+    return !isCompleted(item, now);
   }
 
   function attachSwipe(area, card, remove, focusSelector = ".title-button") {
@@ -2281,7 +2282,7 @@
     }
     persist();
     const [item] = items;
-    if (!done && filter === "history") changeFilter(item.todo ? "todo" : "pending");
+    if (!done && filter === "history") changeFilter(item.todo ? "todo" : items.some(member => isPast(member, now)) ? "all" : "pending");
     else render(item.id, ".done");
     void syncNotifications(!done);
     if (!item.todo) void syncCalendar(!done);
@@ -2413,8 +2414,7 @@
     }
     for (const button of filterButtons) {
       const kind = button.dataset.filter;
-      const count = new Set(reminders.filter(item => !isCompleted(item, now) &&
-        (kind === "all" || (kind === "todo" && item.todo) || (kind === "pending" && !item.todo)))
+      const count = kind === "history" ? 0 : new Set(reminders.filter(item => visible(item, now, kind))
         .map(item => item.groupId || item.id)).size;
       const badge = button.querySelector(".tab-badge");
       badge.textContent = String(count);
@@ -3141,7 +3141,7 @@
     }
     persist();
     const item = isCompleted(requested, now) ? saved?.find(member => !isCompleted(member, now)) || requested : requested;
-    changeFilter(isCompleted(item, now) ? "history" : filter === "all" ? "all" : item.todo ? "todo" : "pending");
+    changeFilter(isCompleted(item, now) ? "history" : filter === "all" || isPast(item, now) ? "all" : item.todo ? "todo" : "pending");
     Array.from(cards.children).find(row => row.dataset.reminderId === item.id ||
       (item.groupId && row.dataset.groupId === item.groupId))
       ?.scrollIntoView({ block:"nearest" });

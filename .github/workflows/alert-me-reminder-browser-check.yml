@@ -196,9 +196,16 @@ jobs:
               assert.equal(await page.evaluate(() => window.testCalendar.events.some(item => item.title === '去取快递')), false);
               await page.locator('button[data-filter="history"]').click();
               const overdue = page.locator('.reminder-row', {hasText:'过期恢复测试'});
+              const pendingTab = page.locator('button[data-filter="pending"]');
+              const futureCount = await pendingTab.locator('.tab-badge').textContent();
               await overdue.locator('button.done').click();
               await overdue.waitFor();
-              assert.equal(await page.locator('button[data-filter="pending"]').getAttribute('aria-pressed'), 'true');
+              assert.equal(await page.locator('button[data-filter="all"]').getAttribute('aria-pressed'), 'true');
+              assert.equal(await pendingTab.locator('.tab-badge').textContent(), futureCount);
+              await pendingTab.click();
+              await overdue.waitFor({state:'detached'});
+              await page.locator('button[data-filter="all"]').click();
+              await overdue.waitFor();
               assert.equal(await overdue.locator('button.done').getAttribute('aria-pressed'), 'false');
               const restored = await page.evaluate(() => JSON.parse(localStorage.getItem('shiji-home-demo-v1'))
                 .find(item => item.id === 'overdue-completion-test'));
