@@ -97,6 +97,8 @@
   .group-title{display:block;font-size:16px;font-weight:700;overflow-wrap:anywhere}
   .group-summary{display:block;margin-top:3px;color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
   .group-chevron{flex:none;color:var(--accent);font-size:18px}
+  .group-header:focus{outline:none}
+  .group-header:focus-visible .group-chevron{outline:2px solid var(--accent);outline-offset:4px;border-radius:3px}
   .group-times{background:var(--surface);border-radius:0 0 var(--card-radius) var(--card-radius);padding:0 14px}
   .group-time-row{display:flex;align-items:center;gap:8px;border-block-start:1px solid var(--line)}
   .group-time{flex:1;padding:0 4px;font-size:16px;font-variant-numeric:tabular-nums}
@@ -2049,10 +2051,12 @@
     const chevron = element("span", "group-chevron", expanded ? "⌃" : "⌄");
     chevron.setAttribute("aria-hidden", "true");
     header.append(text, chevron);
-    header.addEventListener("click", () => {
+    header.addEventListener("click", event => {
       if (expanded) expandedGroups.delete(item.groupId);
       else expandedGroups.add(item.groupId);
-      render(item.id, ".group-header");
+      const viaKeyboard = event.isTrusted && event.detail === 0;
+      if (viaKeyboard) render(item.id, ".group-header");
+      else render();
     });
     const done = entries.every(member => member.done);
     const area = element("div", "swipe-area");
