@@ -200,11 +200,14 @@ jobs:
               const futureCount = await pendingTab.locator('.tab-badge').textContent();
               await overdue.locator('button.done').click();
               await overdue.waitFor();
-              assert.equal(await page.locator('button[data-filter="all"]').getAttribute('aria-pressed'), 'true');
+              const allTab = page.locator('button[data-filter="all"]');
+              assert.equal(await page.locator('button[data-filter="history"]').getAttribute('aria-pressed'), 'true');
               assert.equal(await pendingTab.locator('.tab-badge').textContent(), futureCount);
               await pendingTab.click();
               await overdue.waitFor({state:'detached'});
-              await page.locator('button[data-filter="all"]').click();
+              await allTab.click();
+              await overdue.waitFor({state:'detached'});
+              await page.locator('button[data-filter="history"]').click();
               await overdue.waitFor();
               assert.equal(await overdue.locator('button.done').getAttribute('aria-pressed'), 'false');
               const restored = await page.evaluate(() => JSON.parse(localStorage.getItem('shiji-home-demo-v1'))

@@ -1914,9 +1914,9 @@
 
   function visible(item, now, tab = filter) {
     if (tab === "todo") return item.todo && !item.done;
-    if (tab === "history") return isCompleted(item, now);
+    if (tab === "history") return isPast(item, now);
     if (tab === "pending") return !item.todo && !isPast(item, now);
-    return !isCompleted(item, now);
+    return !isPast(item, now);
   }
 
   function attachSwipe(area, card, remove, focusSelector = ".title-button") {
@@ -2196,7 +2196,8 @@
       if (viaKeyboard) render(item.id, ".group-header");
       else render();
     });
-    const done = filter === "history";
+    const history = filter === "history";
+    const done = history && entries.every(member => isCompleted(member, Date.now()));
     const area = element("div", "swipe-area");
     const removeGroup = element("button", "swipe-delete", tr("Delete"));
     removeGroup.type = "button";
@@ -2204,7 +2205,7 @@
     removeGroup.setAttribute("aria-label", deleteEventLabels[locale]);
     removeGroup.addEventListener("click", () => {
       const members = membersOf(item);
-      pendingGroupDeletion = done ? entries : members;
+      pendingGroupDeletion = history ? entries : members;
       deleteGroupDialog.querySelector("#delete-group-heading").textContent = pendingGroupDeletion.length === members.length
         ? deleteEventLabels[locale] : tr("Delete") + " · " + item.title;
       deleteGroupDialog.returnValue = "";
@@ -2215,7 +2216,7 @@
     group.append(toolbar);
     area.append(removeGroup, group);
     attachSwipe(area, group, removeGroup, ".group-header");
-    row.append(completionButton(item.title, done, () => setCompletion(done ? entries : membersOf(item), !done)), area);
+    row.append(completionButton(item.title, done, () => setCompletion(history ? entries : membersOf(item), !done)), area);
     if (!expanded) return row;
 
     const list = element("div", "group-times");
@@ -2225,8 +2226,11 @@
         ? shortDate(member.alertDate) + " · " + member.alertTime : member.alertTime;
       const time = element("button", "group-time", label);
       time.type = "button";
-      time.disabled = done;
-      time.addEventListener("click", () => openSlot(member));
+      time.disabled = history && isCompleted(member, Date.now());
+      time.addEventListener("click", () => {
+        if (history && member.reopenedOverdue) openEditor(member, false, false);
+        else openSlot(member);
+      });
       const alarm = element("button", "group-alarm");
       alarm.type = "button";
       alarm.setAttribute("role", "switch");
@@ -2282,7 +2286,9 @@
     }
     persist();
     const [item] = items;
-    if (!done && filter === "history") changeFilter(item.todo ? "todo" : items.some(member => isPast(member, now)) ? "all" : "pending");
+    if (!done && filter === "history" && items.every(member => !isPast(member, now))) {
+      changeFilter(item.todo ? "todo" : "pending");
+    }
     else render(item.id, ".done");
     void syncNotifications(!done);
     if (!item.todo) void syncCalendar(!done);
@@ -3140,8 +3146,8 @@
       if (!isPast(member, now)) delete member.reopenedOverdue;
     }
     persist();
-    const item = isCompleted(requested, now) ? saved?.find(member => !isCompleted(member, now)) || requested : requested;
-    changeFilter(isCompleted(item, now) ? "history" : filter === "all" || isPast(item, now) ? "all" : item.todo ? "todo" : "pending");
+    const item = isPast(requested, now) ? saved?.find(member => !isPast(member, now)) || requested : requested;
+    changeFilter(isPast(item, now) ? "history" : filter === "all" ? "all" : item.todo ? "todo" : "pending");
     Array.from(cards.children).find(row => row.dataset.reminderId === item.id ||
       (item.groupId && row.dataset.groupId === item.groupId))
       ?.scrollIntoView({ block:"nearest" });
