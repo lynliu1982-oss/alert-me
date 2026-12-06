@@ -19,3 +19,11 @@
 - 使用 GitHub Actions 云端编译、签名和上传。用户要求先确认网页时，完成网页验收后再推进本次 TestFlight 发布。
 - 报告 TestFlight 完成前，确认 App Store Connect 处理成功，并核对用户指定的测试组名称、构建号及可测试状态。用户说「测试组」并指向「测试」时，分发到已有的外部组「测试」。用户明确要求内测时，分发到 Alert Me Internal。外部测试需按 TestFlight 流程提交 Beta 审核并核对外部测试状态。提供版本、构建号和对应运行链接，注明仍待真机验证的事项。
 - 完成一轮改动时，记录实际修改的分支和提交、可用测试链接、验证过的流程以及待测事项。将用户新确认且会反复使用的项目规则补到本文件。
+
+## 发布记录
+
+### 2026-12-06 云端签名首通 + 显示名修正
+- 分支：codex/alert-me-weather-testflight；提交：00ac324（云端签名流程）→ 8757531（显示名 elert me → Alert Me，改 Info.plist + capacitor.config.json）。
+- 构建 47608429051（00ac324），2026-12-06 12:31 上传，VALID，已进外部组「测试」；beta 审核 WAITING_FOR_REVIEW，批后外部测试者可见。旧构建 47598085417 仍可装。
+- App Store Connect 记录名仍为 elert me，接口改不了，须在网页后台 App Information 里改。
+- 待真机验证：80d2354 的改动（只同步带提醒时间的活跃提醒、闹钟图标）、WeatherKit 真机表现。
