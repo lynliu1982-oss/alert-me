@@ -12,6 +12,7 @@
   button,input,select{font:inherit}
   button{cursor:pointer;color:inherit;touch-action:manipulation}
   button:active{opacity:.78}
+  :is(.alarm-toggle,.group-alarm):active{opacity:1}
   button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
   .shell,.dock-inner{inline-size:100%;max-inline-size:var(--content-width);margin-inline:auto;padding-inline:max(var(--gutter),env(safe-area-inset-left,0px)) max(var(--gutter),env(safe-area-inset-right,0px))}
   .page-header{padding-block-start:env(safe-area-inset-top,0px);border-block-end:1px solid var(--header-line,var(--line));background:var(--header)}
@@ -92,7 +93,7 @@
   .reminder-group-row .swipe-area{padding-block-start:8px}
   .reminder-group{position:relative;border:1px solid var(--selected-line);border-radius:var(--card-radius);background:var(--tint);min-inline-size:0}
   .reminder-group[data-collapsed="true"]::before{content:"";position:absolute;inset:-7px 10px auto;height:6px;border:1px solid var(--selected-line);border-bottom:0;border-radius:11px 11px 0 0;background:var(--selected);pointer-events:none}
-  .group-toolbar{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;padding-inline-end:6px}
+  .group-toolbar{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;padding-inline-end:6px}
   .group-alarm-all[aria-checked="mixed"] .alarm-icon{border-color:#eed2c8;color:var(--red)}
   .group-alarm-all[aria-checked="mixed"] svg{stroke-dasharray:2 1.5}
   .group-header,.group-time,.group-action,.group-alarm,.group-time-delete{min-height:44px;border:0;background:none;color:inherit;text-align:start}
@@ -110,9 +111,6 @@
   .group-time-delete{display:grid;place-items:center;min-width:44px;color:#c92332;color:light-dark(#c92332,#ff8790);font-size:23px;line-height:1}
   .group-time-delete:hover{background:var(--hover);border-radius:8px}
   .group-alarm,.alarm-toggle{-webkit-tap-highlight-color:transparent}
-  .alarm-state{font-size:11px;color:var(--muted);white-space:nowrap}
-  .alarm-state[data-state="on"]{color:#2e7d32;color:light-dark(#2e7d32,#7bc47f)}
-  .alarm-state[data-state="off"]{color:#c92332;color:light-dark(#c92332,#ff8790)}
   .group-alarm svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
   .additional-times{display:grid;gap:8px}
   .additional-time-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:8px}
@@ -458,9 +456,6 @@
     "Weather": "天气",
     "Calendar cleanup is pending.": "日历事件尚未删除，App 会重试。",
     "Some system alarms could not be canceled.": "部分系统闹钟尚未取消，请检查权限后重新打开应用。",
-    "Alarm not scheduled": "未设",
-    "Syncing alarm…": "同步中…",
-    "Alarm sync failed": "同步失败",
     "Show weather next to date": "在日期旁显示天气",
     "Weather is unavailable in this build.": "当前测试版暂未开通实时天气。",
     "Enable Location": "开启定位",
@@ -1792,19 +1787,13 @@
   const exactSettings = document.querySelector("#exact-settings");
   const notificationBridge = window.shijiNotifications;
   let syncVersion = 0;
-  let lastAlarmSync = null;
-  let alarmSyncPending = false;
 
   async function syncNotifications(askPermission = false) {
     if (!notificationBridge) return;
     const version = ++syncVersion;
-    alarmSyncPending = true;
-    updateAlarmFeedback();
     try {
       const result = await notificationBridge.sync(reminders.filter(item => !item.todo), askPermission);
       if (version !== syncVersion) return;
-      lastAlarmSync = { state: result.alarm, alarmByItem: result.alarmByItem || {}, alarmCount: result.alarmCount || 0 };
-      alarmSyncPending = false;
       exactSettings.hidden = result.notification !== "inexact" && result.alarm !== "exact";
       const alarmMessage = ({
         unsupported: "Alarms are unavailable on this OS version.",
@@ -1821,62 +1810,11 @@
         alarmMessage,
         notificationMessage
       ].filter(Boolean).join(" ");
-      updateAlarmFeedback();
     } catch (error) {
       if (version === syncVersion) {
         notificationStatus.textContent = tr("Could not schedule notifications. Check permissions and reopen the app.");
-        lastAlarmSync = { state: "failed", alarmByItem: {}, alarmCount: 0 };
-        alarmSyncPending = false;
-        updateAlarmFeedback();
       }
       console.error(error);
-    }
-  }
-
-  function updateAlarmFeedback() {
-    if (!notificationBridge) return;
-    for (const span of cards.querySelectorAll("[data-alarm-state-for]")) {
-      const item = reminders.find(member => String(member.id) === span.dataset.alarmStateFor);
-      if (!item || !item.urgent || item.done || isPast(item, Date.now())) {
-        span.textContent = "";
-        span.dataset.state = "";
-        continue;
-      }
-      if (alarmSyncPending || !lastAlarmSync) {
-        span.textContent = tr("Syncing alarm…");
-        span.dataset.state = "syncing";
-        continue;
-      }
-      if (lastAlarmSync.state === "failed") {
-        span.textContent = tr("Alarm sync failed");
-        span.dataset.state = "off";
-        continue;
-      }
-      const scheduled = lastAlarmSync.alarmByItem[String(item.id)];
-      span.textContent = scheduled ? "✓" : tr("Alarm not scheduled");
-      span.dataset.state = scheduled ? "on" : "off";
-    }
-    for (const span of cards.querySelectorAll("[data-group-alarm-state]")) {
-      const members = reminders.filter(member => member.groupId === span.dataset.groupAlarmState);
-      const urgent = members.filter(member => member.urgent && !member.done && !isPast(member, Date.now()));
-      if (!urgent.length) {
-        span.textContent = "";
-        span.dataset.state = "";
-        continue;
-      }
-      if (alarmSyncPending || !lastAlarmSync) {
-        span.textContent = tr("Syncing alarm…");
-        span.dataset.state = "syncing";
-        continue;
-      }
-      if (lastAlarmSync.state === "failed") {
-        span.textContent = tr("Alarm sync failed");
-        span.dataset.state = "off";
-        continue;
-      }
-      const scheduledCount = urgent.filter(member => lastAlarmSync.alarmByItem[String(member.id)]).length;
-      span.textContent = scheduledCount === urgent.length ? "✓" : scheduledCount + "/" + urgent.length;
-      span.dataset.state = scheduledCount === urgent.length ? "on" : "off";
     }
   }
 
@@ -2261,9 +2199,7 @@
       deleteGroupDialog.showModal();
     });
     const toolbar = element("div", "group-toolbar");
-    const alarmState = element("span", "alarm-state");
-    alarmState.dataset.groupAlarmState = item.groupId;
-    toolbar.append(header, groupAlarmButton(item), alarmState);
+    toolbar.append(header, groupAlarmButton(item));
     group.append(toolbar);
     area.append(removeGroup, group);
     attachSwipe(area, group, removeGroup, ".group-header");
@@ -2293,9 +2229,7 @@
       remove.title = tr("Delete") + " · " + member.alertTime;
       remove.setAttribute("aria-label", remove.title);
       remove.addEventListener("click", () => deleteReminderSlot(member));
-      const state = element("span", "alarm-state");
-      state.dataset.alarmStateFor = member.id;
-      row.append(remove, time, alarm, state);
+      row.append(remove, time, alarm);
       list.append(row);
     }
     group.append(list);
@@ -2564,9 +2498,7 @@
           scheduleSettings.append(line);
         }
         const alarmControl = element("div", "alarm-control");
-        const alarmState = element("span", "alarm-state");
-        alarmState.dataset.alarmStateFor = item.id;
-        alarmControl.append(toggle, alarmState);
+        alarmControl.append(toggle);
         settings.append(scheduleSettings);
         body.append(settings, alarmControl);
       } else if (!item.done) {
@@ -2611,7 +2543,6 @@
       if (item.id === focusId) row.querySelector(focusClass)?.focus();
     }
     if (focusId && !items.some(item => item.id === focusId)) filterButtons.find(button => button.dataset.filter === filter)?.focus();
-    updateAlarmFeedback();
   }
 
   function changeFilter(next) {
