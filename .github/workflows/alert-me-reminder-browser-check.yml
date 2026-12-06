@@ -229,6 +229,16 @@ jobs:
               await overdue.waitFor({state:'detached'});
               assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('shiji-home-demo-v1'))
                 .some(item => item.id === 'overdue-completion-test')), false);
+              await page.locator('button[data-filter="todo"]').click();
+              await page.locator('#phrase').fill('2020年1月1日上午9点交材料');
+              await page.locator('#composer button[type=submit]').click();
+              const expiredTodo = page.locator('.reminder-row', {hasText:'交材料'});
+              await expiredTodo.waitFor();
+              assert.equal(await page.locator('button[data-filter="history"]').getAttribute('aria-pressed'), 'true');
+              await page.locator('button[data-filter="todo"]').click();
+              await expiredTodo.waitFor({state:'detached'});
+              await page.locator('button[data-filter="all"]').click();
+              await expiredTodo.waitFor({state:'detached'});
               const touch = await browser.newPage({
                 hasTouch:true, isMobile:true, viewport:{width:390,height:844}, locale:'zh-CN'
               });

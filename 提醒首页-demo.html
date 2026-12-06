@@ -1889,16 +1889,23 @@
     return locale === "zh-CN" ? alertTime + " 提醒" : "At " + alertTime;
   }
 
+  function toDoDeadline(item) {
+    return Date.parse(item.date + "T" + (item.time || "23:59") + ":00+08:00");
+  }
+
   function reminderTimestamp(item) {
-    return Date.parse(item.alertDate + "T" + item.alertTime + ":00+08:00");
+    const alert = Date.parse(item.alertDate + "T" + item.alertTime + ":00+08:00");
+    return Number.isFinite(alert) ? alert : Date.parse(item.date + "T" + item.time + ":00+08:00");
   }
 
   function oneTimeReminder(item) {
-    return !item.todo && item.repeat === "none";
+    return !item.todo && (!item.repeat || item.repeat === "none");
   }
 
   function isPast(item, now) {
-    return item.done || (oneTimeReminder(item) && reminderTimestamp(item) <= now);
+    if (item.done) return true;
+    if (item.todo) return toDoDeadline(item) <= now;
+    return oneTimeReminder(item) && reminderTimestamp(item) <= now;
   }
 
   function isCompleted(item, now) {
@@ -1906,7 +1913,7 @@
   }
 
   function visible(item, now, tab = filter) {
-    if (tab === "todo") return item.todo && !item.done;
+    if (tab === "todo") return item.todo && !isPast(item, now);
     if (tab === "history") return isPast(item, now);
     if (tab === "pending") return !item.todo && !isPast(item, now);
     return !isPast(item, now);
@@ -2273,7 +2280,9 @@
   function setCompletion(items, done) {
     const now = Date.now();
     for (const item of items) {
-      if (!done && oneTimeReminder(item) && reminderTimestamp(item) <= now) item.reopenedOverdue = true;
+      if (!done && (item.todo ? toDoDeadline(item) <= now : oneTimeReminder(item) && reminderTimestamp(item) <= now)) {
+        item.reopenedOverdue = true;
+      }
       else delete item.reopenedOverdue;
       item.done = done;
     }
@@ -2435,8 +2444,10 @@
       card.dataset.paused = item.paused;
       card.dataset.done = Boolean(item.done);
       const date = item.todo ? element("div", "event-date todo-label") : element("time", "event-date");
-      if (item.todo) date.append(element("strong", "", tr("To-do")));
-      else {
+      if (item.todo) {
+        date.append(element("strong", "", tr("To-do")));
+        if (Number.isFinite(toDoDeadline(item))) date.append(element("span", "", shortDate(item.date)));
+      } else {
         date.dateTime = item.date + "T" + item.time;
         date.setAttribute("aria-label", "Event Time " + item.date + " " + item.time);
         date.append(element("strong", "", shortDate(item.date)), element("span", "", item.time));
@@ -3168,7 +3179,14 @@
       phrase.focus();
       return;
     }
-    const prepared = filter === "todo" ? [{title:text,todo:true,urgent:false,location:"",repeat:"none"}] : draftTasks(text);
+    let prepared;
+    if (filter === "todo") {
+      const timed = draft(text);
+      const deadline = !timed.todo && timed.repeat === "none" ? {date:timed.date, time:timed.time} : {};
+      prepared = [{title:text,todo:true,urgent:false,location:"",repeat:"none", ...deadline}];
+    } else {
+      prepared = draftTasks(text);
+    }
     const items = prepared.map(item => ({...item,id:reminderId(),paused:false}));
     if (items.some(item => item.urgent) && (!await allowAlarmAction() || phrase.value.trim() !== text)) return;
     reminders.push(...items);
