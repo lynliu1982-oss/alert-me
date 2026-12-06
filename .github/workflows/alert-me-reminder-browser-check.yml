@@ -140,6 +140,7 @@ jobs:
               await group.locator('.group-header').click();
               await allAlarms.click();
               await page.waitForFunction(() => window.testCalendar.events.filter(item => item.title === '吃药').length === 2);
+              await page.waitForFunction(() => window.testNotificationItems.filter(item => item.title === '吃药' && item.urgent).length === 2);
               await group.locator('button.done').click();
               await page.waitForFunction(() => window.testCalendar.events.every(item => item.title !== '吃药'));
               await page.waitForFunction(() => window.testNotificationItems.filter(item => item.title === '吃药').every(item => item.done && item.urgent));
