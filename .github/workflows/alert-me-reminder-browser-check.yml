@@ -118,17 +118,21 @@ jobs:
               const groupDeleteDialog = page.locator('#delete-group-dialog');
               const swipeDelete = group.locator('.swipe-delete');
               assert.equal(await swipeDelete.isVisible(), false);
-              await group.locator('.group-header').scrollIntoViewIfNeeded();
-              const box = await group.locator('.group-header').boundingBox();
-              await page.mouse.move(box.x + 25, box.y + box.height / 2);
-              await page.mouse.down();
-              await page.mouse.move(box.x + 105, box.y + box.height / 2, {steps:8});
-              await page.mouse.up();
-              await swipeDelete.waitFor({state:'visible'});
+              const revealDelete = async () => {
+                await group.locator('.group-header').scrollIntoViewIfNeeded();
+                const box = await group.locator('.group-header').boundingBox();
+                await page.mouse.move(box.x + 25, box.y + box.height / 2);
+                await page.mouse.down();
+                await page.mouse.move(box.x + 105, box.y + box.height / 2, {steps:8});
+                await page.mouse.up();
+                await swipeDelete.waitFor({state:'visible'});
+              };
+              await revealDelete();
               assert.equal(await group.locator('.group-header').getAttribute('aria-expanded'), 'false');
               await swipeDelete.click();
               await groupDeleteDialog.locator('button[value=cancel]').click();
               assert.equal(await group.count(), 1);
+              await revealDelete();
               await swipeDelete.click();
               await groupDeleteDialog.locator('button[value=delete]').click();
               await group.waitFor({state:'detached'});
