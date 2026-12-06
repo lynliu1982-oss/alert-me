@@ -312,7 +312,7 @@
       <label data-scheduled>Reminder Date<input name="alertDate" type="date" required></label>
       <label data-scheduled>Reminder Time<input name="alertTime" type="time" required></label>
       <div id="additional-times" class="additional-times wide"></div>
-      <button class="pause wide" id="add-reminder-time" type="button">Add Reminder Time</button>
+      <button class="pause wide" id="add-reminder-time" type="button">Add Multiple Reminder Times for This Event</button>
       <label data-scheduled>Repeat<select name="repeat"></select></label>
       <fieldset class="wide repeat-interval" id="custom-repeat" hidden>
         <legend>Every</legend>
@@ -1263,6 +1263,15 @@
   const messages = locale === "zh-CN" ? translations : (translationsByLocale[locale] || {});
   const addTimeLabels = {"en-US":"Add Reminder Time","zh-CN":"添加提醒时间","es-ES":"Añadir hora","fr-FR":"Ajouter une heure","de-DE":"Uhrzeit hinzufügen","ja-JP":"通知時刻を追加","pt-BR":"Adicionar horário"};
   messages["Add Reminder Time"] = addTimeLabels[locale];
+  const multipleTimeLabels = {
+    "zh-CN":"为同一事件添加多个提醒时间",
+    "es-ES":"Añadir varias horas de aviso a este evento",
+    "fr-FR":"Ajouter plusieurs heures de rappel à cet événement",
+    "de-DE":"Mehrere Erinnerungszeiten für dieses Ereignis hinzufügen",
+    "ja-JP":"この予定に複数の通知時刻を追加",
+    "pt-BR":"Adicionar vários horários de lembrete a este evento"
+  };
+  messages["Add Multiple Reminder Times for This Event"] = multipleTimeLabels[locale] || "Add Multiple Reminder Times for This Event";
   messages["Choose a different time."] = ({"zh-CN":"请选另一个时间。","es-ES":"Elige otra hora.","fr-FR":"Choisissez une autre heure.","de-DE":"Wähle eine andere Uhrzeit.","ja-JP":"別の時刻を選んでください。","pt-BR":"Escolha outro horário."})[locale] || "Choose a different time.";
   const tr = value => Object.hasOwn(messages, value) ? messages[value] : value;
   document.documentElement.lang = locale;

@@ -58,7 +58,8 @@ jobs:
               await editor.locator('[name=time]').fill('08:00');
               await editor.locator('[name=alertTime]').fill('08:00');
               await editor.locator('[name=repeat]').selectOption('day');
-              await editor.locator('#add-reminder-time').click();
+              const addTime = editor.getByRole('button', {name:'为同一事件添加多个提醒时间'});
+              await addTime.click();
               await editor.locator('#additional-times input').nth(0).fill('12:00');
               await editor.locator('#add-reminder-time').click();
               await editor.locator('#additional-times input').nth(1).fill('17:00');
