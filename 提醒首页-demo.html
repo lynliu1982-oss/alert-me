@@ -71,6 +71,7 @@
   .todo-label{background:#e4f2e5;color:#355e3e}
   .event-date strong{font-size:19px;letter-spacing:-.035em}
   .event-date span{color:var(--muted);font-size:12px}
+  .event-date .event-weekday{font-size:11px}
   .card-body{--card-alarm-width:48px;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;column-gap:8px}
   .settings{grid-column:1;margin-top:5px;font-size:12px}
   .schedule-settings{min-inline-size:0;display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px}
@@ -1368,6 +1369,7 @@
   const today = dateFormat.format(new Date());
   const headerDate = document.querySelector("#header-date");
   const headerDateFormat = new Intl.DateTimeFormat(locale, { timeZone, month:"short", day:"numeric", weekday:"short" });
+  const cardWeekdayFormat = new Intl.DateTimeFormat(locale, { timeZone, weekday:"short" });
   const weather = window.Capacitor?.getPlatform() === "ios" &&
     localStorage.getItem(onboardingKey) && location.hash !== "#subscribe"
     ? window.Capacitor.Plugins?.ShijiWeather
@@ -1861,6 +1863,11 @@
     editor.querySelector("#custom-repeat").hidden = !custom;
     fields.repeatInterval.disabled = !custom;
     fields.repeatUnit.disabled = !custom;
+  }
+
+  function cardWeekday(date) {
+    const middleOfDay = Date.parse(date + "T12:00:00+08:00");
+    return Number.isFinite(middleOfDay) ? cardWeekdayFormat.format(middleOfDay) : "";
   }
 
   function shortDate(date) {
@@ -2495,11 +2502,16 @@
       const alertTime = Number.isFinite(displayedAt) ? clockFormat.format(displayedAt) : item.time;
       if (item.todo) {
         date.append(element("strong", "", tr("To-do")));
-        if (Number.isFinite(toDoDeadline(item))) date.append(element("span", "", shortDate(item.date)));
+        if (Number.isFinite(toDoDeadline(item))) {
+          date.append(element("span", "", shortDate(item.date)),
+            element("span", "event-weekday", cardWeekday(item.date)));
+        }
       } else {
         date.dateTime = alertDate + "T" + alertTime;
-        date.setAttribute("aria-label", tr("Reminder Time") + " " + alertDate + " " + alertTime);
-        date.append(element("strong", "", shortDate(alertDate)), element("span", "", alertTime));
+        const weekday = cardWeekday(alertDate);
+        date.setAttribute("aria-label", [tr("Reminder Time"), alertDate, weekday, alertTime].filter(Boolean).join(" "));
+        date.append(element("strong", "", shortDate(alertDate)),
+          element("span", "event-weekday", weekday), element("span", "", alertTime));
       }
       const body = element("div", "card-body");
       const cardHeading = element("div", "card-heading");
