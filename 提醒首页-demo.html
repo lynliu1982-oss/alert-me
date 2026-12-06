@@ -441,7 +441,7 @@
     "Follow System": "跟随系统",
     "Weather": "天气",
     "Calendar cleanup is pending.": "日历事件尚未删除，App 会重试。",
-    "Some deleted alarms could not be removed.": "部分已删除提醒的闹钟尚未取消，稍后会重试。",
+    "Some system alarms could not be canceled.": "部分系统闹钟尚未取消，请检查权限后重新打开应用。",
     "Show weather next to date": "在日期旁显示天气",
     "Weather is unavailable in this build.": "当前测试版暂未开通实时天气。",
     "Enable Location": "开启定位",
@@ -1607,13 +1607,17 @@
   const alarmPermission = document.querySelector("#alarm-permission");
   const alarmPermissionMessage = document.querySelector("#alarm-permission-message");
   const alarmSettings = document.querySelector("#alarm-settings");
-  let checkingAlarmPermission = false;
+  let alarmPermissionRequest;
   let editedAlarm = false;
 
   async function allowAlarmAction() {
     if (!alarmAccess) return true;
-    if (checkingAlarmPermission || alarmPermission.open) return false;
-    checkingAlarmPermission = true;
+    if (alarmPermission.open) return false;
+    alarmPermissionRequest ||= requestAlarmPermission().finally(() => { alarmPermissionRequest = undefined; });
+    return alarmPermissionRequest;
+  }
+
+  async function requestAlarmPermission() {
     try {
       const { state } = await alarmAccess.requestAccess();
       if (state === "authorized") return true;
@@ -1624,8 +1628,6 @@
     } catch {
       alarmSettings.hidden = false;
       alarmPermissionMessage.textContent = "Could not verify alarm access. Check Settings.";
-    } finally {
-      checkingAlarmPermission = false;
     }
     if (!alarmPermission.open) alarmPermission.showModal();
     return false;
@@ -1789,7 +1791,7 @@
         permission: tr("Allow alarm access in Settings."),
         exact: "Allow exact notifications to use alarms.",
         partial: tr("Some alarms could not be scheduled."),
-        cleanup: tr("Some deleted alarms could not be removed.")
+        cleanup: tr("Some system alarms could not be canceled.")
       })[result.alarm];
       const notificationMessage = ({
         permission: tr("Allow notifications for AlterMe in Settings."),
@@ -2035,6 +2037,29 @@
 
   const alarmClockIcon = '<svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M5 3 2 6m17-3 3 3M6 19l-2 2m14-2 2 2"/></svg>';
 
+  const alarmToggles = new Set();
+
+  async function toggleReminderAlarm(item, focusClass) {
+    if (alarmToggles.has(item.id) || !reminders.includes(item) || isPast(item, Date.now())) return;
+    const enable = !item.urgent;
+    if (enable) {
+      alarmToggles.add(item.id);
+      try {
+        if (!await allowAlarmAction()) return;
+      } finally {
+        alarmToggles.delete(item.id);
+      }
+      if (!reminders.includes(item) || isPast(item, Date.now())) return;
+    }
+    item.urgent = enable;
+    if (enable) item.example = false;
+    persist();
+    if (focusClass) render(item.id, focusClass);
+    else render();
+    void syncNotifications(enable);
+    void syncCalendar();
+  }
+
   function renderReminderGroup(item, entries) {
     const expanded = expandedGroups.has(item.groupId);
     const row = element("article", "reminder-row reminder-group-row");
@@ -2093,22 +2118,7 @@
       alarm.title = tr(member.urgent ? "Remove Alarm" : "Set Alarm");
       alarm.disabled = time.disabled;
       alarm.innerHTML = alarmClockIcon;
-      alarm.addEventListener("click", async () => {
-        if (alarm.disabled) return;
-        alarm.disabled = true;
-        try {
-          if ((!member.urgent && !await allowAlarmAction()) || !reminders.includes(member) || isPast(member, Date.now())) return;
-          member.urgent = !member.urgent;
-          member.example = false;
-          persist();
-          alarm.setAttribute("aria-checked", member.urgent);
-          alarm.title = tr(member.urgent ? "Remove Alarm" : "Set Alarm");
-          await syncNotifications(member.urgent);
-          void syncCalendar();
-        } finally {
-          alarm.disabled = false;
-        }
-      });
+      alarm.addEventListener("click", () => void toggleReminderAlarm(member));
       const remove = element("button", "group-time-delete", "−");
       remove.type = "button";
       remove.title = tr("Delete") + " · " + member.alertTime;
@@ -2353,15 +2363,7 @@
         toggle.setAttribute("aria-label", item.title + " · Alarm");
         toggle.title = item.urgent ? tr("Remove Alarm") : tr("Set Alarm");
         toggle.setAttribute("aria-checked", item.urgent);
-        toggle.addEventListener("click", async () => {
-          if (!await allowAlarmAction() || !reminders.includes(item) || item.done) return;
-          item.urgent = !item.urgent;
-          if (item.urgent) item.example = false;
-          persist();
-          render(item.id, ".alarm-toggle");
-          syncNotifications(true);
-          syncCalendar();
-        });
+        toggle.addEventListener("click", () => void toggleReminderAlarm(item, ".alarm-toggle"));
         const scheduleSettings = element("div", "schedule-settings");
         for (const [control, path] of [
           [repeat, "M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4m14-1v2a3 3 0 0 1-3 3H3"],

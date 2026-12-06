@@ -53,12 +53,12 @@ async function sync(items, askPermission) {
   const occurrences = active.flatMap(item =>
     notificationTimes(item, now).map(at => ({ item, at }))
   ).sort((a, b) => a.at - b.at);
+  const alarm = await syncAlarms(occurrences, active, askPermission);
   const android = Capacitor.getPlatform() === "android";
   let permission = await LocalNotifications.checkPermissions();
   if (android && occurrences.length && askPermission && permission.display !== "granted") {
     permission = await LocalNotifications.requestPermissions();
   }
-  const alarm = await syncAlarms(occurrences, active, askPermission);
   const planned = occurrences.filter(({ item, at }) => !alarm.scheduled.has(item.id + ":" + at));
   if (!android && planned.length && askPermission && permission.display !== "granted") {
     permission = await LocalNotifications.requestPermissions();
