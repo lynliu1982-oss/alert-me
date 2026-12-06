@@ -130,6 +130,7 @@
   .dock-inner{--gutter:clamp(.65rem,3.6vw,1.5rem)}
   .feedback{margin:0 0 7px;font-size:12px;color:var(--muted);text-align:center}
   .feedback:empty{display:none}
+  .feedback.alert{padding:10px 12px;border-radius:12px;background:#ffe9df;color:var(--red);font-weight:650;cursor:pointer}
   .composer{display:flex;gap:10px;align-items:center;background:var(--surface);border:1px solid var(--composer-line,var(--selected-line));color:var(--ink);border-radius:24px;padding:8px 9px;box-shadow:0 8px 26px var(--shadow)}
   .mic,.send{display:grid;place-items:center;width:46px;height:44px;border:0;border-radius:14px;flex:none}
   .mic{background:var(--mic-bg,var(--tint));color:var(--accent)}
@@ -569,9 +570,9 @@
   "Could not sync to Calendar.": "暂时无法同步到日历。",
   "Allow full calendar access for AlertMe in Settings.": "请在系统设置中允许 AlertMe 完全访问日历。",
   "Could not open Calendar.": "无法打开系统日历。",
-  "Allow alarm access in Settings.": "请在系统设置中允许闹钟权限。",
+  "Allow alarm access in Settings.": "无法正常提醒，请在系统设置中允许 RemindMe 闹钟。",
   "Notifications may be delayed.": "通知可能延迟。",
-  "Allow notifications for Remind Me in Settings.": "请在系统设置中允许 Remind Me 通知。",
+  "Allow notifications for Remind Me in Settings.": "无法正常提醒，请在系统设置中允许 RemindMe 通知。",
   "System alarms require iOS 26 or later.": "系统闹钟需要 iOS 26 或更新版本。",
   "Some alarms could not be scheduled.": "部分闹钟未能安排。",
   "Could not schedule notifications. Check permissions and reopen the app.": "通知安排失败，请检查权限后重新打开 App。",
@@ -1628,7 +1629,7 @@
       alarmSettings.hidden = state !== "denied";
       alarmPermissionMessage.textContent = state === "unsupported"
         ? tr("System alarms require iOS 26 or later.")
-        : "Allow Alarms for AlertMe in Settings.";
+        : tr("Allow alarm access in Settings.");
     } catch {
       alarmSettings.hidden = false;
       alarmPermissionMessage.textContent = "Could not verify alarm access. Check Settings.";
@@ -1787,6 +1788,13 @@
   const notificationBridge = window.shijiNotifications;
   let syncVersion = 0;
 
+  notificationStatus.addEventListener("click", async () => {
+    if (!notificationStatus.classList.contains("alert")) return;
+    const open = alarmAccess?.openSettings || window.shijiCalendar?.openSettings;
+    if (!open) return;
+    try { await open(); } catch {}
+  });
+
   async function syncNotifications(askPermission = false) {
     if (!notificationBridge) return;
     const version = ++syncVersion;
@@ -1809,6 +1817,8 @@
         alarmMessage,
         notificationMessage
       ].filter(Boolean).join(" ");
+      notificationStatus.classList.toggle("alert",
+        result.alarm === "permission" || result.notification === "permission");
     } catch (error) {
       if (version === syncVersion) {
         notificationStatus.textContent = tr("Could not schedule notifications. Check permissions and reopen the app.");
