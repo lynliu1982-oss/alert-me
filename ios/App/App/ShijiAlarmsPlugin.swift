@@ -590,10 +590,19 @@ class ShijiCalendarPlugin: CAPPlugin, CAPBridgedPlugin {
             let location = data["location"] as? String ?? ""
             let frequency = frequencies[data["repeat"] as? String ?? ""]
             let interval = max(1, data["repeatInterval"] as? Int ?? 1)
+            // The synced event must alert at the reminder time (its start). Older
+            // builds wrote events with no alarm, so those get updated on next sync.
+            let hasStartAlarm = existing?.alarms?.contains { alarm in
+                if let absolute = alarm.absoluteDate {
+                    return abs(absolute.timeIntervalSince(start)) < 1
+                }
+                return alarm.relativeOffset == 0
+            } ?? false
             if let existing, existing.startDate == start, existing.endDate == end,
                existing.title == title, (existing.location ?? "") == location,
                existing.recurrenceRules?.first?.frequency == frequency,
-               frequency == nil || existing.recurrenceRules?.first?.interval == interval {
+               frequency == nil || existing.recurrenceRules?.first?.interval == interval,
+               hasStartAlarm {
                 let tracked = TrackedEvent(identifier: existing.eventIdentifier,
                                            externalIdentifier: existing.calendarItemExternalIdentifier,
                                            startsAt: start)
@@ -616,6 +625,9 @@ class ShijiCalendarPlugin: CAPPlugin, CAPBridgedPlugin {
             event.recurrenceRules = frequency.map {
                 [EKRecurrenceRule(recurrenceWith: $0, interval: interval, end: nil)]
             }
+            // Alert at the event start, i.e. at the reminder time. relativeOffset
+            // (not an absolute date) so recurring reminders alert on every occurrence.
+            event.alarms = [EKAlarm(relativeOffset: 0)]
             try store.save(event, span: .futureEvents)
             entries[id] = TrackedEvent(identifier: event.eventIdentifier,
                                        externalIdentifier: event.calendarItemExternalIdentifier,
