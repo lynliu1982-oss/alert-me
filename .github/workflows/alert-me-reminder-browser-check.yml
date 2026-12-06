@@ -100,7 +100,10 @@ jobs:
               await bell.click();
               await page.waitForFunction(() => window.testNotificationItems?.some(item => item.title === '吃药' && item.alertTime === '12:30' && !item.urgent));
               assert.equal(await bell.getAttribute('aria-checked'), 'false');
-              await group.locator('.group-time-row').filter({hasText:'12:30'}).locator('.group-delete').click();
+              const timeRow = group.locator('.group-time-row').filter({hasText:'12:30'});
+              assert.deepEqual(await timeRow.locator('button').evaluateAll(buttons => buttons.map(b => b.className)), ['group-time-delete','group-time','group-alarm']);
+              assert.equal(await timeRow.locator('.group-time-delete').innerText(), '−');
+              await timeRow.locator('.group-time-delete').click();
               assert.deepEqual(await group.locator('.group-time').allTextContents(), ['08:00','17:00']);
               await page.waitForFunction(() => !window.testNotificationItems.some(item => item.title === '吃药' && item.alertTime === '12:30'));
               await group.locator('.group-header').click();

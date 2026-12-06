@@ -92,7 +92,7 @@
   .reminder-group-row .swipe-area{padding-block-start:8px}
   .reminder-group{position:relative;border:1px solid var(--selected-line);border-radius:var(--card-radius);background:var(--tint);min-inline-size:0}
   .reminder-group[data-collapsed="true"]::before{content:"";position:absolute;inset:-7px 10px auto;height:6px;border:1px solid var(--selected-line);border-bottom:0;border-radius:11px 11px 0 0;background:var(--selected);pointer-events:none}
-  .group-header,.group-time,.group-action,.group-alarm,.group-delete{min-height:44px;border:0;background:none;color:inherit;text-align:start}
+  .group-header,.group-time,.group-action,.group-alarm,.group-time-delete{min-height:44px;border:0;background:none;color:inherit;text-align:start}
   .group-header{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-width:0;padding:12px 14px}
   .group-title{display:block;font-size:16px;font-weight:700;overflow-wrap:anywhere}
   .group-summary{display:block;margin-top:3px;color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
@@ -103,9 +103,9 @@
   .group-alarm{display:grid;place-items:center;min-width:44px;color:var(--muted)}
   .group-alarm[aria-checked="true"]{color:var(--red)}
   .group-alarm[aria-checked="true"] svg .bell-body{fill:currentColor}
-  .group-delete{display:grid;place-items:center;min-width:44px;color:var(--muted)}
-  .group-alarm:hover,.group-delete:hover{background:var(--hover);border-radius:8px}
-  .group-alarm svg,.group-delete svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+  .group-time-delete{display:grid;place-items:center;min-width:44px;color:var(--red);font-size:23px;line-height:1}
+  .group-alarm:hover,.group-time-delete:hover{background:var(--hover);border-radius:8px}
+  .group-alarm svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
   .additional-times{display:grid;gap:8px}
   .additional-time-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:8px}
   .additional-time-row button{min-block-size:42px;text-decoration:none;padding-inline:8px}
@@ -2022,16 +2022,6 @@
     return item.groupId ? reminders.filter(member => member.groupId === item.groupId) : [item];
   }
 
-  function groupDeleteButton(label, remove) {
-    const button = element("button", "group-delete");
-    button.type = "button";
-    button.title = label;
-    button.setAttribute("aria-label", label);
-    button.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5"/></svg>';
-    button.addEventListener("click", remove);
-    return button;
-  }
-
   const deleteEventLabels = {
     "en-US":"Delete event and all reminder times?",
     "zh-CN":"删除此事件及所有提醒时间？",
@@ -2114,8 +2104,12 @@
           alarm.disabled = false;
         }
       });
-      const remove = groupDeleteButton(tr("Delete") + " · " + member.alertTime, () => deleteReminderSlot(member));
-      row.append(time, alarm, remove);
+      const remove = element("button", "group-time-delete", "−");
+      remove.type = "button";
+      remove.title = tr("Delete") + " · " + member.alertTime;
+      remove.setAttribute("aria-label", remove.title);
+      remove.addEventListener("click", () => deleteReminderSlot(member));
+      row.append(remove, time, alarm);
       list.append(row);
     }
     group.append(list);
