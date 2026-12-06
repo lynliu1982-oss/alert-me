@@ -1889,6 +1889,47 @@
     return locale === "zh-CN" ? alertTime + " 提醒" : "At " + alertTime;
   }
 
+  // Use the same recurrence rules as the reminder scheduler in notifications.js.
+  function nextReminderTimestamp(item, now) {
+    const chinaOffset = 8 * 60 * 60 * 1000;
+    const date = new Date(item.alertDate + "T" + item.alertTime + ":00Z");
+    if (!Number.isFinite(date.valueOf())) return undefined;
+    const year = date.getUTCFullYear();
+    const month = date.getUTCMonth();
+    const day = date.getUTCDate();
+    const time = date.valueOf() - Date.UTC(year, month, day);
+    const upcoming = new Date(now + chinaOffset);
+    const daysElapsed = Math.floor((now + chinaOffset - date.valueOf()) / 86400000);
+    const monthsElapsed = (upcoming.getUTCFullYear() - year) * 12 + upcoming.getUTCMonth() - month;
+    const interval = Number.isInteger(item.repeatInterval) && item.repeatInterval > 0 ? item.repeatInterval : 1;
+    const hourMs = 60 * 60 * 1000;
+    if (item.repeat === "hour") {
+      const startsAt = date.valueOf() - chinaOffset;
+      const step = interval * hourMs;
+      const first = Math.max(0, Math.floor((now - startsAt) / step) + 1);
+      return startsAt + first * step;
+    }
+    const elapsed = ({
+      day: daysElapsed,
+      week: Math.floor(daysElapsed / 7),
+      month: monthsElapsed,
+      year: upcoming.getUTCFullYear() - year
+    })[item.repeat] ?? 0;
+    const first = Math.max(0, Math.floor(elapsed / interval));
+
+    for (let index = first; index < first + 60; index++) {
+      const offset = index * interval;
+      const targetMonth = month + (item.repeat === "month" ? offset : 0);
+      const targetYear = year + (item.repeat === "year" ? offset : 0);
+      const lastDay = new Date(Date.UTC(targetYear, targetMonth + 1, 0)).getUTCDate();
+      const dayOffset = item.repeat === "day" ? offset : item.repeat === "week" ? offset * 7 : 0;
+      const timestamp = Date.UTC(targetYear, targetMonth, Math.min(day, lastDay) + dayOffset) + time - chinaOffset;
+      if (timestamp > now) return timestamp;
+      if (!["day", "week", "month", "year"].includes(item.repeat)) break;
+    }
+    return undefined;
+  }
+
   function toDoDeadline(item) {
     return Date.parse(item.date + "T" + (item.time || "23:59") + ":00+08:00");
   }
@@ -2409,11 +2450,16 @@
     const now = Date.now();
     headerDate.dateTime = dateFormat.format(now);
     headerDate.textContent = headerDateFormat.format(now);
-    const items = reminders.filter(item => visible(item, now)).sort((a, b) =>
+    const items = reminders.filter(item => visible(item, now));
+    const displayedTimes = new Map(items.filter(item => !item.todo).map(item => [
+      item, !item.done && !item.paused ? nextReminderTimestamp(item, now) ?? reminderTimestamp(item)
+        : reminderTimestamp(item)
+    ]));
+    items.sort((a, b) =>
       Number(Boolean(a.done)) - Number(Boolean(b.done)) ||
       Number(Boolean(a.paused)) - Number(Boolean(b.paused)) ||
       Number(Boolean(a.todo)) - Number(Boolean(b.todo)) ||
-      (a.date || "").concat(a.time || "").localeCompare((b.date || "") + (b.time || "")));
+      (displayedTimes.get(a) || 0) - (displayedTimes.get(b) || 0));
     const grouped = new Map();
     for (const item of items) {
       if (!item.groupId) continue;
@@ -2444,13 +2490,16 @@
       card.dataset.paused = item.paused;
       card.dataset.done = Boolean(item.done);
       const date = item.todo ? element("div", "event-date todo-label") : element("time", "event-date");
+      const displayedAt = displayedTimes.get(item);
+      const alertDate = Number.isFinite(displayedAt) ? dateFormat.format(displayedAt) : item.date;
+      const alertTime = Number.isFinite(displayedAt) ? clockFormat.format(displayedAt) : item.time;
       if (item.todo) {
         date.append(element("strong", "", tr("To-do")));
         if (Number.isFinite(toDoDeadline(item))) date.append(element("span", "", shortDate(item.date)));
       } else {
-        date.dateTime = item.date + "T" + item.time;
-        date.setAttribute("aria-label", "Event Time " + item.date + " " + item.time);
-        date.append(element("strong", "", shortDate(item.date)), element("span", "", item.time));
+        date.dateTime = alertDate + "T" + alertTime;
+        date.setAttribute("aria-label", tr("Reminder Time") + " " + alertDate + " " + alertTime);
+        date.append(element("strong", "", shortDate(alertDate)), element("span", "", alertTime));
       }
       const body = element("div", "card-body");
       const cardHeading = element("div", "card-heading");
@@ -2487,7 +2536,7 @@
         repeat.append(select);
         const timing = element("button", "timing", item.paused && !item.done ? tr("Paused") : timingLabel(item));
         timing.type = "button";
-        timing.title = "Reminder Time " + item.alertDate + " " + item.alertTime;
+        timing.title = tr("Reminder Time") + " " + alertDate + " " + alertTime;
         timing.setAttribute("aria-label", item.title + " · " + timing.textContent + " · " + timing.title);
         timing.addEventListener("click", () => openTimingMenu(item));
         const toggle = element("button", "alarm-toggle");
