@@ -225,9 +225,9 @@
   .schedule-row + .schedule-row .schedule-icon{color:var(--schedule-secondary)}
   .schedule-icon svg{width:16px;height:16px}
   :root{--header:#f9dca2;--sky:#fffefb;--sun:#fffaf0;--haze:#fff4dd;--base:#fbedc9;--dock:#f9e5b4e8;--brand:#f8d58a;--brand-ink:#684420;--control:#fff9e9;--field:#fff;--surface:#fffdfa;--tint:#fbefdc;--hover:#f8e6cd;--selected:#f9e2ad;--selected-ink:#573820;--selected-line:#d9b66a;--controls-line:#e4d5c2;--completed:#f9efe3;--completed-ink:#79685a;--on-accent:#fff;--focus-bg:#fff6e8;--shadow:#81502125;--backdrop:#452a1b80;--schedule-primary:#9b632b;--schedule-secondary:#4e7953}
-  :root[data-theme="cyberpunk"]{
-    --paper:#171629;--ink:#faf3ff;--muted:#d2c4e4;--line:#514766;--accent:#ffbcf6;--red:#912c61;--card:#221d39;--schedule-primary:#e8aafa;--schedule-secondary:#87e4e5;
-    --header:#0f0b20;--sky:#452c65;--sun:#39265a;--haze:#272344;--base:#171832;--dock:#101129e8;--brand:#392252;--brand-ink:#ffd0f8;--control:#29223f;--field:#161629;--surface:#1e1c33;--tint:#272441;--hover:#322942;--selected:#624070;--selected-ink:#ffe4fb;--selected-line:#f2a5ec;--controls-line:#5d5073;--completed:#242135;--completed-ink:#c0b7d0;--on-accent:#21132d;--focus-bg:#39254b;--shadow:#08071960;--backdrop:#0a091bb0;color-scheme:dark;
+  :root[data-theme="pink"]{
+    --paper:#fff2f7;--ink:#49283a;--muted:#795466;--line:#edc9d8;--accent:#9b3560;--red:#a63555;--card:#fffafb;--schedule-primary:#9b4168;--schedule-secondary:#4a7162;
+    --header:#f5bfd4;--sky:#fffdfd;--sun:#fff4f8;--haze:#fde7f0;--base:#f7cddf;--dock:#f8cfe0ee;--brand:#efabc8;--brand-ink:#78304e;--control:#fff2f7;--field:#fff;--surface:#fffafb;--tint:#fbe4ee;--hover:#f8d8e7;--selected:#f5c5db;--selected-ink:#662440;--selected-line:#cd81a4;--controls-line:#e8c6d5;--completed:#f6eaf0;--completed-ink:#765869;--on-accent:#fff;--focus-bg:#ffeaf3;--shadow:#79324f26;--backdrop:#50283c80;
   }
   :root[data-theme="business"]{
     --paper:#f5f9fe;--ink:#1c344e;--muted:#4a6079;--line:#c7d6e8;--accent:#255282;--red:#9a3a4a;--card:#f9fcff;--schedule-primary:#3a6189;--schedule-secondary:#3e6d66;
@@ -244,17 +244,9 @@
   .theme-option{display:flex;align-items:center;gap:7px;line-height:1.25;overflow-wrap:anywhere}
   .theme-swatch{flex:none;width:15px;height:15px;border:1px solid var(--muted);border-radius:50%;background:linear-gradient(135deg,var(--swatch-start) 50%,var(--swatch-end) 50%)}
   .theme-option[data-theme-option="wheat"]{--swatch-start:#ffe3a6;--swatch-end:#f9e2ad}
-  .theme-option[data-theme-option="cyberpunk"]{--swatch-start:#17132d;--swatch-end:#624070}
+  .theme-option[data-theme-option="pink"]{--swatch-start:#f5bfd4;--swatch-end:#fde7f0}
   .theme-option[data-theme-option="business"]{--swatch-start:#d9e5f3;--swatch-end:#ccdef4}
   .theme-option[data-theme-option="forest"]{--swatch-start:#dae7d7;--swatch-end:#d1e6c7}
-  :root[data-theme="cyberpunk"] .filters .filter[data-filter="pending"][aria-pressed="true"]{background:#243a59;border-color:#628db8;color:#d9ebff}
-  :root[data-theme="cyberpunk"] .filters .filter[data-filter="todo"][aria-pressed="true"]{background:#254939;border-color:#69a88b;color:#d9ffe6}
-  :root[data-theme="cyberpunk"] .filters .filter[data-filter="history"][aria-pressed="true"]{background:#373448;border-color:#837b95;color:#f2edf9}
-  :root[data-theme="cyberpunk"] .todo-label,:root[data-theme="cyberpunk"] .create-kind button[data-kind="todo"][aria-pressed="true"]{background:#254939;border-color:#69a88b;color:#d9ffe6}
-  :root[data-theme="cyberpunk"] .settings-switch-row input:checked::after{background:var(--on-accent)}
-  :root[data-theme="cyberpunk"] .tab-badge{color:#ffb6ce}
-  :root[data-theme="cyberpunk"] .weather-icon{filter:brightness(1.75)}
-  :root[data-theme="cyberpunk"] .weather-credit img{background:#fffdfa;border-radius:3px;padding-inline:3px;box-sizing:content-box}
   :root[data-theme="wheat"],:root:not([data-theme]){--composer-line:#ddc2a5;--mic-bg:#f9ecdb;--send-bg:#f8cf7e;--send-ink:#573519;--completed-line:#e9d9c6;--switch-line:#ad9b84;--switch-bg:#e9dbc8;--header-line:#89502426;--header-control-line:#d9b866}
 </style>
 </head>
@@ -421,7 +413,7 @@
       <legend>Theme</legend>
       <div class="theme-options">
         <button type="button" class="timing-option theme-option" data-theme-option="wheat" aria-pressed="true"><span class="theme-swatch" aria-hidden="true"></span>Golden Wheatfield</button>
-        <button type="button" class="timing-option theme-option" data-theme-option="cyberpunk" aria-pressed="false"><span class="theme-swatch" aria-hidden="true"></span>Cyberpunk</button>
+        <button type="button" class="timing-option theme-option" data-theme-option="pink" aria-pressed="false"><span class="theme-swatch" aria-hidden="true"></span>Pink</button>
         <button type="button" class="timing-option theme-option" data-theme-option="business" aria-pressed="false"><span class="theme-swatch" aria-hidden="true"></span>Business Blue</button>
         <button type="button" class="timing-option theme-option" data-theme-option="forest" aria-pressed="false"><span class="theme-swatch" aria-hidden="true"></span>Forest Green</button>
       </div>
@@ -480,7 +472,7 @@
   "Settings": "设置",
   "Theme": "主题",
   "Golden Wheatfield": "金色麦田",
-  "Cyberpunk": "赛博朋克",
+  "Pink": "粉色",
   "Business Blue": "商务蓝",
   "Forest Green": "森林绿",
   "New reminders": "新建提醒",
@@ -615,7 +607,7 @@
     "Settings": "Ajustes",
     "Theme": "Tema",
     "Golden Wheatfield": "Trigal dorado",
-    "Cyberpunk": "Ciberpunk",
+    "Pink": "Rosa",
     "Business Blue": "Azul ejecutivo",
     "Forest Green": "Verde bosque",
     "New reminders": "Nuevos recordatorios",
@@ -754,7 +746,7 @@
     "Settings": "Réglages",
     "Theme": "Thème",
     "Golden Wheatfield": "Champ de blé doré",
-    "Cyberpunk": "Cyberpunk",
+    "Pink": "Rose",
     "Business Blue": "Bleu professionnel",
     "Forest Green": "Vert forêt",
     "New reminders": "Nouveaux rappels",
@@ -893,7 +885,7 @@
     "Settings": "Einstellungen",
     "Theme": "Design",
     "Golden Wheatfield": "Goldenes Weizenfeld",
-    "Cyberpunk": "Cyberpunk",
+    "Pink": "Rosa",
     "Business Blue": "Businessblau",
     "Forest Green": "Waldgrün",
     "New reminders": "Neue Erinnerungen",
@@ -1032,7 +1024,7 @@
     "Settings": "設定",
     "Theme": "テーマ",
     "Golden Wheatfield": "黄金の麦畑",
-    "Cyberpunk": "サイバーパンク",
+    "Pink": "ピンク",
     "Business Blue": "ビジネスブルー",
     "Forest Green": "フォレストグリーン",
     "New reminders": "新規リマインダー",
@@ -1171,7 +1163,7 @@
     "Settings": "Ajustes",
     "Theme": "Tema",
     "Golden Wheatfield": "Trigal dourado",
-    "Cyberpunk": "Cyberpunk",
+    "Pink": "Rosa",
     "Business Blue": "Azul executivo",
     "Forest Green": "Verde floresta",
     "New reminders": "Novos lembretes",
@@ -1331,7 +1323,8 @@
     themeColor.content = getComputedStyle(document.documentElement).getPropertyValue("--header").trim();
   }
 
-  applyTheme(localStorage.getItem(themeKey));
+  const savedTheme = localStorage.getItem(themeKey);
+  applyTheme(savedTheme === "cyberpunk" ? "pink" : savedTheme);
   for (const button of themeButtons) {
     button.addEventListener("click", () => {
       const theme = button.dataset.themeOption;
