@@ -110,12 +110,13 @@ jobs:
               await group.locator('button.done').click();
               await page.locator('button[data-filter="all"]').click();
               assert.match(await group.locator('.group-summary').innerText(), /08:00.*17:00/);
-              page.once('dialog', dialog => dialog.dismiss());
+              const groupDeleteDialog = page.locator('#delete-group-dialog');
               await group.locator('.group-heading .group-delete').click();
+              await groupDeleteDialog.locator('button[value=cancel]').click();
               assert.equal(await group.count(), 1);
-              page.once('dialog', dialog => dialog.accept());
               await group.locator('.group-heading .group-delete').click();
-              assert.equal(await group.count(), 0);
+              await groupDeleteDialog.locator('button[value=delete]').click();
+              await group.waitFor({state:'detached'});
               assert.equal(await plant.count(), 1);
               await page.waitForFunction(() => !window.testNotificationItems.some(item => item.title === '吃药'));
               assert.deepEqual(errors, []);

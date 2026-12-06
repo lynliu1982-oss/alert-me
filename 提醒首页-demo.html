@@ -333,6 +333,15 @@
       <button class="pause" type="button" hidden>Pause Reminder</button><button class="pause" id="export-calendar" type="button" hidden>Export to Calendar</button><button class="save" type="submit">Save</button></div>
   </form>
 </dialog>
+<dialog id="delete-group-dialog" aria-labelledby="delete-group-heading">
+  <form method="dialog">
+    <div class="editor-head"><h2 id="delete-group-heading"></h2></div>
+    <div class="editor-foot">
+      <button type="submit" class="pause" value="cancel" autofocus>Cancel</button>
+      <button type="submit" class="save" value="delete">Delete</button>
+    </div>
+  </form>
+</dialog>
 <dialog id="slot-dialog" aria-labelledby="slot-title">
   <form>
     <div class="editor-head"><h2 id="slot-title">Reminder Time</h2></div>
@@ -2056,7 +2065,9 @@
     const heading = element("div", "group-heading");
     const done = entries.every(member => member.done);
     const removeGroup = groupDeleteButton(deleteEventLabels[locale], () => {
-      if (window.confirm(deleteEventLabels[locale])) void deleteReminderGroup(item);
+      pendingGroupDeletion = item;
+      deleteGroupDialog.returnValue = "";
+      deleteGroupDialog.showModal();
     });
     heading.append(completionButton(item.title, done, () => setGroupDone(item, !done)), header, removeGroup);
     group.append(heading);
@@ -2174,6 +2185,14 @@
 
   slotTime.addEventListener("input", () => slotTime.setCustomValidity(""));
   document.querySelector("#slot-cancel").addEventListener("click", () => slotDialog.close());
+  const deleteGroupDialog = document.querySelector("#delete-group-dialog");
+  deleteGroupDialog.querySelector("#delete-group-heading").textContent = deleteEventLabels[locale];
+  let pendingGroupDeletion;
+  deleteGroupDialog.addEventListener("close", () => {
+    if (deleteGroupDialog.returnValue === "delete" && pendingGroupDeletion) void deleteReminderGroup(pendingGroupDeletion);
+    pendingGroupDeletion = undefined;
+  });
+
   async function deleteReminderGroup(item) {
     const members = membersOf(item);
     if (!reminders.includes(item)) return;
