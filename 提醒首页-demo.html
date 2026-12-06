@@ -2516,9 +2516,29 @@
 
   fields.alertTime.addEventListener("input", clearAdditionalTimeValidity);
   fields.time.addEventListener("input", clearAdditionalTimeValidity);
+  const englishOrdinals = new Intl.PluralRules("en", {type:"ordinal"});
+  const numberedReminderLabels = {
+    "en-US": number => number + (({one:"st",two:"nd",few:"rd"})[englishOrdinals.select(number)] || "th") + " Reminder Time",
+    "zh-CN": number => "第" + (["","一","二","三","四","五","六","七","八","九","十"][number] || number) + "次提醒时间",
+    "es-ES": number => "Hora del aviso " + number,
+    "fr-FR": number => "Heure du rappel " + number,
+    "de-DE": number => "Uhrzeit der " + number + ". Erinnerung",
+    "ja-JP": number => number + "回目の通知時刻",
+    "pt-BR": number => "Horário do " + number + "º lembrete"
+  };
+
+  function updateAdditionalTimeLabels() {
+    const item = editingGroup && reminders.find(member => member.id === editingId);
+    const existing = item ? membersOf(item).length : 1;
+    additionalTimes.querySelectorAll("label span").forEach((label, index) => {
+      label.textContent = numberedReminderLabels[locale](existing + index + 1);
+    });
+  }
+
   addReminderTime.addEventListener("click", () => {
     const row = element("div", "additional-time-row");
-    const label = element("label", "", tr("Reminder Time"));
+    const label = element("label");
+    const caption = element("span");
     const input = element("input");
     input.type = "time";
     input.required = true;
@@ -2528,11 +2548,13 @@
     remove.addEventListener("click", () => {
       row.remove();
       clearAdditionalTimeValidity();
+      updateAdditionalTimeLabels();
       addReminderTime.focus();
     });
-    label.append(input);
+    label.append(caption, input);
     row.append(label, remove);
     additionalTimes.append(row);
+    updateAdditionalTimeLabels();
     input.focus();
   });
 

@@ -60,9 +60,14 @@ jobs:
               await editor.locator('[name=repeat]').selectOption('day');
               const addTime = editor.getByRole('button', {name:'为同一事件添加多个提醒时间'});
               await addTime.click();
-              await editor.locator('#additional-times input').nth(0).fill('12:00');
+              await editor.getByLabel('第二次提醒时间').fill('12:00');
               await editor.locator('#add-reminder-time').click();
-              await editor.locator('#additional-times input').nth(1).fill('17:00');
+              await editor.getByLabel('第三次提醒时间').fill('17:00');
+              await addTime.click();
+              await editor.getByLabel('第四次提醒时间').fill('19:00');
+              await editor.locator('#additional-times .additional-time-row').nth(1).locator('button').click();
+              assert.equal(await editor.getByLabel('第三次提醒时间').inputValue(), '19:00');
+              await editor.getByLabel('第三次提醒时间').fill('17:00');
               await editor.locator('button.save').click();
               const group = page.locator('.reminder-group', {hasText:'吃药'});
               await group.locator('.group-summary').waitFor();
