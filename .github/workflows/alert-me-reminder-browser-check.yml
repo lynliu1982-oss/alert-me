@@ -110,6 +110,14 @@ jobs:
               await group.locator('button.done').click();
               await page.locator('button[data-filter="all"]').click();
               assert.match(await group.locator('.group-summary').innerText(), /08:00.*17:00/);
+              page.once('dialog', dialog => dialog.dismiss());
+              await group.locator('.group-heading .group-delete').click();
+              assert.equal(await group.count(), 1);
+              page.once('dialog', dialog => dialog.accept());
+              await group.locator('.group-heading .group-delete').click();
+              assert.equal(await group.count(), 0);
+              assert.equal(await plant.count(), 1);
+              await page.waitForFunction(() => !window.testNotificationItems.some(item => item.title === '吃药'));
               assert.deepEqual(errors, []);
               console.log('Browser passed: manual multi-time creation, one-time edit, reload, combined language input and separate task.');
             } finally {

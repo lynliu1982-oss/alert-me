@@ -90,7 +90,7 @@
   .done[aria-pressed="true"] .done-mark::after{content:"";position:absolute;left:1px;top:-6px;width:22px;height:20px;background:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 20'%3E%3Cpath d='M2 12l5 5L20 3' fill='none' stroke='%23fff7e6' stroke-width='2.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");filter:drop-shadow(0 1px 0 #63351760)}
   .reminder-group{position:relative;margin-block-start:8px;border:1px solid var(--selected-line);border-radius:var(--card-radius);background:var(--tint);min-inline-size:0}
   .reminder-group[data-collapsed="true"]::before{content:"";position:absolute;inset:-7px 10px auto;height:6px;border:1px solid var(--selected-line);border-bottom:0;border-radius:11px 11px 0 0;background:var(--selected);pointer-events:none}
-  .group-heading{display:grid;grid-template-columns:44px minmax(0,1fr);align-items:center;padding-inline-start:4px}
+  .group-heading{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;padding-inline:4px}
   .group-header,.group-time,.group-action,.group-alarm,.group-delete{min-height:44px;border:0;background:none;color:inherit;text-align:start}
   .group-header{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-width:0;padding:12px 14px 12px 4px}
   .group-title{display:block;font-size:16px;font-weight:700;overflow-wrap:anywhere}
@@ -2012,6 +2012,26 @@
     return item.groupId ? reminders.filter(member => member.groupId === item.groupId) : [item];
   }
 
+  function groupDeleteButton(label, remove) {
+    const button = element("button", "group-delete");
+    button.type = "button";
+    button.title = label;
+    button.setAttribute("aria-label", label);
+    button.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5"/></svg>';
+    button.addEventListener("click", remove);
+    return button;
+  }
+
+  const deleteEventLabels = {
+    "en-US":"Delete event and all reminder times?",
+    "zh-CN":"删除此事件及所有提醒时间？",
+    "es-ES":"¿Eliminar el evento y todas sus horas de aviso?",
+    "fr-FR":"Supprimer cet événement et tous ses rappels ?",
+    "de-DE":"Ereignis und alle Erinnerungszeiten löschen?",
+    "ja-JP":"この予定とすべての通知時刻を削除しますか？",
+    "pt-BR":"Excluir o evento e todos os horários de lembrete?"
+  };
+
   function renderReminderGroup(item, entries) {
     const expanded = expandedGroups.has(item.groupId);
     const group = element("article", "reminder-group");
@@ -2035,7 +2055,10 @@
     });
     const heading = element("div", "group-heading");
     const done = entries.every(member => member.done);
-    heading.append(completionButton(item.title, done, () => setGroupDone(item, !done)), header);
+    const removeGroup = groupDeleteButton(deleteEventLabels[locale], () => {
+      if (window.confirm(deleteEventLabels[locale])) void deleteReminderGroup(item);
+    });
+    heading.append(completionButton(item.title, done, () => setGroupDone(item, !done)), header, removeGroup);
     group.append(heading);
     if (!expanded) return group;
 
@@ -2072,12 +2095,7 @@
           alarm.disabled = false;
         }
       });
-      const remove = element("button", "group-delete");
-      remove.type = "button";
-      remove.title = tr("Delete");
-      remove.setAttribute("aria-label", tr("Delete") + " · " + member.alertTime);
-      remove.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5"/></svg>';
-      remove.addEventListener("click", () => deleteReminderSlot(member));
+      const remove = groupDeleteButton(tr("Delete") + " · " + member.alertTime, () => deleteReminderSlot(member));
       row.append(time, alarm, remove);
       list.append(row);
     }
@@ -2156,6 +2174,18 @@
 
   slotTime.addEventListener("input", () => slotTime.setCustomValidity(""));
   document.querySelector("#slot-cancel").addEventListener("click", () => slotDialog.close());
+  async function deleteReminderGroup(item) {
+    const members = membersOf(item);
+    if (!reminders.includes(item)) return;
+    const ids = new Set(members.map(member => member.id));
+    reminders = reminders.filter(member => !ids.has(member.id));
+    expandedGroups.delete(item.groupId);
+    persist();
+    render(item.id, ".group-header");
+    void syncNotifications();
+    for (const member of members) await syncCalendar(false, member);
+  }
+
   function deleteReminderSlot(removed) {
     if (!reminders.includes(removed)) return;
     const siblings = membersOf(removed).filter(item => item !== removed);
