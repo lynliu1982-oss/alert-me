@@ -80,7 +80,7 @@
   .alarm-icon{display:grid;place-items:center;width:48px;height:44px;border:1px solid transparent;border-radius:9px}
   .alarm-control{grid-column:2;grid-row:1 / span 2;align-self:center;display:grid;justify-items:center;gap:2px;color:var(--muted);font-size:11px;white-space:nowrap}
   .alarm-toggle svg{width:27px;height:27px}
-  .alarm-toggle[aria-checked="true"] .alarm-icon{color:var(--red)}
+  .alarm-toggle[aria-checked="true"] .alarm-icon,.group-alarm[aria-checked="true"] .alarm-icon{border-color:#eed2c8;background:#ffe9df;color:var(--red)}
   .card[data-paused="true"] .alarm-toggle{opacity:.62}
   .timing{border:0;background:none;padding:5px 0;color:var(--accent);white-space:nowrap}
   .done{display:grid;place-items:center;width:44px;height:44px;border:0;border-radius:8px;background:none;padding:0;color:var(--muted)}
@@ -93,6 +93,7 @@
   .reminder-group{position:relative;border:1px solid var(--selected-line);border-radius:var(--card-radius);background:var(--tint);min-inline-size:0}
   .reminder-group[data-collapsed="true"]::before{content:"";position:absolute;inset:-7px 10px auto;height:6px;border:1px solid var(--selected-line);border-bottom:0;border-radius:11px 11px 0 0;background:var(--selected);pointer-events:none}
   .group-toolbar{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;padding-inline-end:6px}
+  .group-alarm-all[aria-checked="mixed"] .alarm-icon{border-color:#eed2c8;color:var(--red)}
   .group-alarm-all[aria-checked="mixed"] svg{stroke-dasharray:2 1.5}
   .group-header,.group-time,.group-action,.group-alarm,.group-time-delete{min-height:44px;border:0;background:none;color:inherit;text-align:start}
   .group-header{display:flex;align-items:center;justify-content:flex-start;gap:10px;width:100%;min-width:0;padding:12px 14px}
@@ -105,7 +106,7 @@
   .group-time-row{display:flex;align-items:center;gap:8px;border-block-start:1px solid var(--line)}
   .group-time{flex:1;padding:0 4px;font-size:16px;font-variant-numeric:tabular-nums}
   .group-alarm{display:grid;place-items:center;min-width:44px;color:var(--muted)}
-  .group-alarm[aria-checked="true"]{color:var(--red)}
+  .group-alarm .alarm-icon{width:34px;height:34px}
   .group-time-delete{display:grid;place-items:center;min-width:44px;color:#c92332;color:light-dark(#c92332,#ff8790);font-size:23px;line-height:1}
   .group-time-delete:hover{background:var(--hover);border-radius:8px}
   .group-alarm,.alarm-toggle{-webkit-tap-highlight-color:transparent}
@@ -2116,7 +2117,7 @@
     const button = element("button", "group-alarm group-alarm-all");
     button.type = "button";
     button.setAttribute("role", "checkbox");
-    button.innerHTML = alarmClockIcon;
+    button.innerHTML = '<span class="alarm-icon">' + alarmClockIcon + '</span>';
     updateGroupAlarmButton(button, eligibleGroupAlarms(item));
     button.addEventListener("click", async () => {
       const groupId = item.groupId;
@@ -2199,7 +2200,7 @@
       updateReminderAlarmButton(alarm, member);
       alarm.setAttribute("aria-label", member.alertTime + " · " + tr("Alarm"));
       alarm.disabled = time.disabled;
-      alarm.innerHTML = alarmClockIcon;
+      alarm.innerHTML = '<span class="alarm-icon">' + alarmClockIcon + '</span>';
       alarm.addEventListener("click", () => void toggleReminderAlarm(member));
       const remove = element("button", "group-time-delete", "−");
       remove.type = "button";
