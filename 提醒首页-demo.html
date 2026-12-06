@@ -448,7 +448,6 @@
     "Weather": "天气",
     "Calendar cleanup is pending.": "日历事件尚未删除，App 会重试。",
     "Some system alarms could not be canceled.": "部分系统闹钟尚未取消，请检查权限后重新打开应用。",
-    "Alarm scheduled": "已设",
     "Alarm not scheduled": "未设",
     "Syncing alarm…": "同步中…",
     "Alarm sync failed": "同步失败",
@@ -1791,18 +1790,13 @@
       lastAlarmSync = { state: result.alarm, alarmByItem: result.alarmByItem || {}, alarmCount: result.alarmCount || 0 };
       alarmSyncPending = false;
       exactSettings.hidden = result.notification !== "inexact" && result.alarm !== "exact";
-      let alarmMessage = ({
+      const alarmMessage = ({
         unsupported: "Alarms are unavailable on this OS version.",
         permission: tr("Allow alarm access in Settings."),
         exact: "Allow exact notifications to use alarms.",
         partial: tr("Some alarms could not be scheduled."),
         cleanup: tr("Some system alarms could not be canceled.")
       })[result.alarm];
-      if (!alarmMessage && result.alarm === "ready" && result.usedAlarm) {
-        alarmMessage = locale === "zh-CN"
-          ? "系统闹钟已设 " + (result.alarmCount || 0) + " 个"
-          : "System alarms scheduled: " + (result.alarmCount || 0);
-      }
       const notificationMessage = ({
         permission: tr("Allow notifications for AlterMe in Settings."),
         inexact: tr("Notifications may be delayed.")
@@ -1843,7 +1837,7 @@
         continue;
       }
       const scheduled = lastAlarmSync.alarmByItem[String(item.id)];
-      span.textContent = tr(scheduled ? "Alarm scheduled" : "Alarm not scheduled");
+      span.textContent = scheduled ? "✓" : tr("Alarm not scheduled");
       span.dataset.state = scheduled ? "on" : "off";
     }
     for (const span of cards.querySelectorAll("[data-group-alarm-state]")) {
@@ -1865,7 +1859,7 @@
         continue;
       }
       const scheduledCount = urgent.filter(member => lastAlarmSync.alarmByItem[String(member.id)]).length;
-      span.textContent = tr("Alarm scheduled") + " " + scheduledCount + "/" + urgent.length;
+      span.textContent = scheduledCount === urgent.length ? "✓" : scheduledCount + "/" + urgent.length;
       span.dataset.state = scheduledCount === urgent.length ? "on" : "off";
     }
   }
@@ -2842,7 +2836,7 @@
     if (editingGroup) {
       const members = membersOf(existing);
       for (const member of members) Object.assign(member, item, {example:false});
-      appendReminderTimes(existing, times, false, members);
+      appendReminderTimes(existing, times, Boolean(existing.urgent), members);
       dialog.close();
       saveAndShow(existing.id, members);
       return;

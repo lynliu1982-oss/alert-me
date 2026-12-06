@@ -64,9 +64,9 @@ async function sync(items, askPermission) {
     permission = await LocalNotifications.requestPermissions();
   }
   const status = notification => {
-    const alarmByItem = {};
+    const alarmByItem = Object.create(null);
     for (const { item, at } of occurrences) {
-      if (alarm.scheduled.has(item.id + ":" + at)) alarmByItem[item.id] = true;
+      if (!(item.id in alarmByItem)) alarmByItem[item.id] = alarm.scheduled.has(item.id + ":" + at);
     }
     return {
       notification,

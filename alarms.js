@@ -8,12 +8,19 @@ function revision(item) {
 }
 
 export async function syncAlarms(planned, active, askPermission) {
-  const desired = planned.filter(({ item }) => item.urgent).map(({ item, at }) => ({
-    id: item.id + ":" + at,
-    revision: revision(item),
-    title: item.title,
-    at
-  }));
+  const firstAlarms = [];
+  const laterAlarms = [];
+  const seen = new Set();
+  for (const { item, at } of planned) {
+    if (!item.urgent) continue;
+    const alarm = { id: item.id + ":" + at, revision: revision(item), title: item.title, at };
+    if (seen.has(item.id)) laterAlarms.push(alarm);
+    else {
+      firstAlarms.push(alarm);
+      seen.add(item.id);
+    }
+  }
+  const desired = firstAlarms.concat(laterAlarms);
   try {
     const result = Capacitor.isPluginAvailable("ShijiAlarms")
       ? await ShijiAlarms.sync({
