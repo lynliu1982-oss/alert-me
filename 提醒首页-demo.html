@@ -128,9 +128,11 @@
   .empty{margin:0;padding:18px;color:var(--muted);border:1px dashed var(--line);border-radius:14px}
   .dock{position:fixed;bottom:0;left:0;right:0;background:linear-gradient(transparent,var(--dock) 100%);padding:16px 0 max(15px,env(safe-area-inset-bottom));z-index:2}
   .dock-inner{--gutter:clamp(.65rem,3.6vw,1.5rem)}
-  .feedback{margin:0 0 7px;font-size:12px;color:var(--muted);text-align:center}
+  .feedback{display:flex;align-items:center;justify-content:center;margin:0 0 7px;font-size:12px;color:var(--muted);text-align:center}
   .feedback:empty{display:none}
+  .feedback[hidden]{display:none}
   .feedback.alert{padding:10px 12px;border-radius:12px;background:#ffe9df;color:var(--red);font-weight:650;cursor:pointer}
+  .feedback-dismiss{flex:none;margin-left:8px;border:0;background:transparent;color:inherit;font-size:14px;line-height:1;cursor:pointer;padding:0}
   .composer{display:flex;gap:10px;align-items:center;background:var(--surface);border:1px solid var(--composer-line,var(--selected-line));color:var(--ink);border-radius:24px;padding:8px 9px;box-shadow:0 8px 26px var(--shadow)}
   .mic,.send{display:grid;place-items:center;width:46px;height:44px;border:0;border-radius:14px;flex:none}
   .mic{background:var(--mic-bg,var(--tint));color:var(--accent)}
@@ -289,8 +291,8 @@
 <div class="dock">
   <div class="dock-inner">
     <p class="feedback" id="feedback" role="status"></p>
-    <p class="feedback" id="notification-status" role="status"></p>
-    <p class="feedback" id="calendar-status" role="status"></p>
+    <p class="feedback" id="notification-status" role="status"><span class="feedback-text"></span><button type="button" class="feedback-dismiss" aria-label="Dismiss" hidden>❌</button></p>
+    <p class="feedback" id="calendar-status" role="status"><span class="feedback-text"></span><button type="button" class="feedback-dismiss" aria-label="Dismiss" hidden>❌</button></p>
     <button type="button" class="filter" id="calendar-access" hidden>Enable Calendar Sync</button>
     <button type="button" class="filter" id="exact-settings" hidden>Allow Exact Notifications</button>
     <noscript><p class="feedback">Open this page in a browser with JavaScript enabled.</p></noscript>
@@ -1744,6 +1746,19 @@
   const calendarFrequencies = { hour:"HOURLY", day:"DAILY", week:"WEEKLY", month:"MONTHLY", year:"YEARLY" };
   let calendarVersion = 0;
   let lastCalendarSyncAt = 0;
+  let notificationDismissed = false;
+  let calendarDismissed = false;
+
+  function setStatusText(node, text) {
+    node.querySelector(".feedback-text").textContent = text;
+    node.hidden = !text;
+    node.querySelector(".feedback-dismiss").hidden = !text;
+  }
+
+  function resetStatusDismissed() {
+    notificationDismissed = false;
+    calendarDismissed = false;
+  }
 
   function calendarEvent(item) {
     const startsAt = Date.parse(item.date + "T" + item.time + ":00+08:00");
@@ -1768,24 +1783,26 @@
       calendarAccess.hidden = (!events.length && !cleanupPending) || !needsAccess;
       calendarAccess.dataset.action = state === "settings" ? "settings" : "request";
       calendarAccess.textContent = state === "settings" ? tr("Open Calendar Settings") : tr("Enable Calendar Sync");
+      let calendarText;
       if (cleanupPending) {
-        calendarStatus.textContent = tr("Calendar cleanup is pending.");
+        calendarText = tr("Calendar cleanup is pending.");
       } else if (!events.length) {
-        calendarStatus.textContent = "";
+        calendarText = "";
       } else if (needsAccess) {
-        calendarStatus.textContent = tr("Allow full calendar access to sync reminders automatically.");
+        calendarText = tr("Allow full calendar access to sync reminders automatically.");
       } else if (state === "restricted") {
-        calendarStatus.textContent = tr("Calendar access is restricted on this device.");
+        calendarText = tr("Calendar access is restricted on this device.");
       } else {
-        calendarStatus.textContent = "";
+        calendarText = "";
       }
+      setStatusText(calendarStatus, calendarDismissed ? "" : calendarText);
       calendarStatus.classList.toggle("alert", !cleanupPending && events.length > 0 && needsAccess);
     } catch (error) {
       if (version !== calendarVersion) return;
       calendarAccess.hidden = true;
-      calendarStatus.textContent = error.code === "NO_WRITABLE_CALENDAR"
+      setStatusText(calendarStatus, calendarDismissed ? "" : error.code === "NO_WRITABLE_CALENDAR"
         ? tr("No writable default calendar. Check your calendar accounts in Settings.")
-        : tr("Could not sync to Calendar.");
+        : tr("Could not sync to Calendar."));
       calendarStatus.classList.remove("alert");
       console.error(error);
     }
@@ -1798,9 +1815,9 @@
     }
     try {
       const { opened } = await window.shijiCalendar.openSettings();
-      if (!opened) calendarStatus.textContent = tr("Allow full calendar access for AlertMe in Settings.");
+      if (!opened) setStatusText(calendarStatus, tr("Allow full calendar access for AlertMe in Settings."));
     } catch {
-      calendarStatus.textContent = tr("Allow full calendar access for AlertMe in Settings.");
+      setStatusText(calendarStatus, tr("Allow full calendar access for AlertMe in Settings."));
     }
   });
 
@@ -1809,13 +1826,19 @@
     calendarAccess.click();
   });
 
+  calendarStatus.querySelector(".feedback-dismiss").addEventListener("click", event => {
+    event.stopPropagation();
+    calendarDismissed = true;
+    setStatusText(calendarStatus, "");
+  });
+
   calendarExport.addEventListener("click", async () => {
     const item = reminders.find(reminder => reminder.id === editingId);
     if (!item || item.todo) return;
     const event = calendarEvent(item);
     if (window.shijiCalendarEditor) {
       try { await window.shijiCalendarEditor.open(event); }
-      catch { calendarStatus.textContent = tr("Could not open Calendar."); }
+      catch { setStatusText(calendarStatus, tr("Could not open Calendar.")); }
       return;
     }
     const stamp = time => new Date(time).toISOString().replace(/[-:]|\.\d{3}/g, "");
@@ -1864,25 +1887,31 @@
         permission: tr("Allow notifications for Remind Me in Settings."),
         inexact: tr("Notifications may be delayed.")
       })[result.notification];
-      notificationStatus.textContent = [
+      setStatusText(notificationStatus, notificationDismissed ? "" : [
         alarmMessage,
         notificationMessage
-      ].filter(Boolean).join(" ");
+      ].filter(Boolean).join(" "));
       notificationStatus.classList.toggle("alert",
         result.alarm === "permission" || result.notification === "permission");
     } catch (error) {
       if (version === syncVersion) {
-        notificationStatus.textContent = tr("Could not schedule notifications. Check permissions and reopen the app.");
+        setStatusText(notificationStatus, notificationDismissed ? "" : tr("Could not schedule notifications. Check permissions and reopen the app."));
       }
       console.error(error);
     }
   }
 
+  notificationStatus.querySelector(".feedback-dismiss").addEventListener("click", event => {
+    event.stopPropagation();
+    notificationDismissed = true;
+    setStatusText(notificationStatus, "");
+  });
+
   exactSettings.addEventListener("click", async () => {
     try {
       await notificationBridge.openExactSettings();
     } catch {
-      notificationStatus.textContent = "Allow Remind Me under Alarms & reminders in Settings.";
+      setStatusText(notificationStatus, "Allow Remind Me under Alarms & reminders in Settings.");
     }
   });
   document.addEventListener("visibilitychange", () => {
@@ -2430,6 +2459,7 @@
       const item = {...source, ...schedule, id:reminderId(), done:false, reopenedOverdue:false, urgent, example:false};
       reminders.push(item);
       saved.push(item);
+      resetStatusDismissed();
     }
   }
 
@@ -2933,7 +2963,7 @@
     if (urgent && !existing.urgent && !await allowAlarmAction()) return;
     if (!dialog.open || editingId !== existing.id) return;
     Object.assign(existing, item, { todo, urgent, example:false });
-    if (existing === manualItem) { reminders.push(existing); manualItem = null; }
+    if (existing === manualItem) { reminders.push(existing); manualItem = null; resetStatusDismissed(); }
     const saved = [existing];
     if (!todo) appendReminderTimes(existing, times, urgent, saved);
     dialog.close();
@@ -3316,6 +3346,7 @@
     const items = prepared.map(item => ({...item,id:reminderId(),paused:false}));
     if (items.some(item => item.urgent) && (!await allowAlarmAction() || phrase.value.trim() !== text)) return;
     reminders.push(...items);
+    if (items.some(item => !item.todo)) resetStatusDismissed();
     phrase.value = "";
     phrase.blur();
     saveAndShow(items[0].id, items);
