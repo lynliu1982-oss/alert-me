@@ -96,10 +96,10 @@
   .group-toolbar>.group-alarm{position:relative}
   .group-toolbar>.group-alarm[aria-checked="mixed"]::after{content:"";position:absolute;right:7px;bottom:9px;width:7px;height:2px;background:currentColor;border-radius:2px}
   .group-header,.group-time,.group-action,.group-alarm,.group-time-delete{min-height:44px;border:0;background:none;color:inherit;text-align:start}
-  .group-header{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-width:0;padding:12px 14px}
+  .group-header{display:flex;align-items:center;justify-content:flex-start;gap:10px;width:100%;min-width:0;padding:12px 14px}
   .group-title{display:block;font-size:16px;font-weight:700;overflow-wrap:anywhere}
   .group-summary{display:block;margin-top:3px;color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
-  .group-chevron{flex:none;color:var(--accent);font-size:18px}
+  .group-chevron{flex:none;inline-size:18px;text-align:center;color:var(--accent);font-size:18px}
   .group-header:focus{outline:none}
   .group-header:focus-visible .group-chevron{outline:2px solid var(--accent);outline-offset:4px;border-radius:3px}
   .group-times{background:var(--surface);border-radius:0 0 var(--card-radius) var(--card-radius);padding:0 14px}
@@ -2124,7 +2124,7 @@
       [repeat, !expanded && entries.map(member => member.alertTime).join(" / ")].filter(Boolean).join(" · ")));
     const chevron = element("span", "group-chevron", expanded ? "⌃" : "⌄");
     chevron.setAttribute("aria-hidden", "true");
-    header.append(text, chevron);
+    header.append(chevron, text);
     header.addEventListener("click", event => {
       if (expanded) expandedGroups.delete(item.groupId);
       else expandedGroups.add(item.groupId);

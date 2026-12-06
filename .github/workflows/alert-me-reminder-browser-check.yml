@@ -96,6 +96,11 @@ jobs:
               assert.ok(checkBox.y >= headerBox.y && checkBox.y + checkBox.height <= headerBox.y + headerBox.height + 1);
               assert.equal(await complete.evaluate(button => button.parentElement.matches('.reminder-group-row')), true);
               assert.ok(checkBox.x + checkBox.width <= headerBox.x);
+              const [arrow, title, alarm] = await Promise.all(['.group-chevron','.group-title','.group-alarm-all']
+                .map(selector => group.locator(selector).boundingBox()));
+              assert.ok(checkBox.x + checkBox.width <= arrow.x);
+              assert.ok(arrow.x + arrow.width <= title.x);
+              assert.ok(title.x + title.width <= alarm.x);
               await group.locator('.group-header').click();
               const bell = group.getByRole('switch', {name:/12:30/});
               const otherBell = group.getByRole('switch', {name:/17:00/});
