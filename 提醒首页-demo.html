@@ -434,6 +434,7 @@
     <fieldset class="settings-group">
       <legend>New reminders</legend>
       <label class="settings-switch-row"><span>Set an alarm by default</span><input type="checkbox" role="switch" data-reminder-default="alarm"></label>
+      <label class="settings-switch-row"><span>Add to Calendar by default</span><input type="checkbox" role="switch" data-reminder-default="calendar"></label>
     </fieldset>
   </form>
 </dialog>
@@ -485,6 +486,7 @@
   "Forest Green": "森林绿",
   "New reminders": "新建提醒",
   "Set an alarm by default": "默认添加至闹钟",
+  "Add to Calendar by default": "默认添加到日历",
   "Close": "关闭",
   "Save": "保存",
   "Add Event": "添加事件",
@@ -620,6 +622,7 @@
     "Forest Green": "Verde bosque",
     "New reminders": "Nuevos recordatorios",
     "Set an alarm by default": "Activar una alarma por defecto",
+    "Add to Calendar by default": "Añadir al calendario por defecto",
     "Close": "Cerrar",
     "Save": "Guardar",
     "Add Event": "Añadir evento",
@@ -759,6 +762,7 @@
     "Forest Green": "Vert forêt",
     "New reminders": "Nouveaux rappels",
     "Set an alarm by default": "Activer une alarme par défaut",
+    "Add to Calendar by default": "Ajouter au calendrier par défaut",
     "Close": "Fermer",
     "Save": "Enregistrer",
     "Add Event": "Ajouter un événement",
@@ -898,6 +902,7 @@
     "Forest Green": "Waldgrün",
     "New reminders": "Neue Erinnerungen",
     "Set an alarm by default": "Standardmäßig einen Alarm stellen",
+    "Add to Calendar by default": "Standardmäßig zum Kalender hinzufügen",
     "Close": "Schließen",
     "Save": "Speichern",
     "Add Event": "Termin hinzufügen",
@@ -1037,6 +1042,7 @@
     "Forest Green": "フォレストグリーン",
     "New reminders": "新規リマインダー",
     "Set an alarm by default": "デフォルトでアラームを設定",
+    "Add to Calendar by default": "デフォルトでカレンダーに追加",
     "Close": "閉じる",
     "Save": "保存",
     "Add Event": "予定を追加",
@@ -1176,6 +1182,7 @@
     "Forest Green": "Verde floresta",
     "New reminders": "Novos lembretes",
     "Set an alarm by default": "Definir um alarme por padrão",
+    "Add to Calendar by default": "Adicionar ao calendário por padrão",
     "Close": "Fechar",
     "Save": "Salvar",
     "Add Event": "Adicionar evento",
@@ -1345,6 +1352,12 @@
   alarmDefault.checked = localStorage.getItem(alarmDefaultKey) === "on";
   alarmDefault.addEventListener("change", () => {
     localStorage.setItem(alarmDefaultKey, alarmDefault.checked ? "on" : "off");
+  });
+  const calendarDefaultKey = "alterme-calendar-default";
+  const calendarDefault = settingsDialog.querySelector('[data-reminder-default="calendar"]');
+  calendarDefault.checked = localStorage.getItem(calendarDefaultKey) !== "off";
+  calendarDefault.addEventListener("change", () => {
+    localStorage.setItem(calendarDefaultKey, calendarDefault.checked ? "on" : "off");
   });
   if (location.hash === "#subscribe") {
     localStorage.setItem(onboardingKey, "1");
@@ -2721,7 +2734,7 @@
     customAlertTime = false;
     const editingTodo = item.todo && !convertingTodo;
     for (const name of ["title", "date", "time", "alertDate", "alertTime", "repeat"]) fields[name].value = item[name] || "";
-    fields.calendar.checked = item.calendar !== false;
+    fields.calendar.checked = create || convertingTodo ? calendarDefault.checked : item.calendar !== false;
     calendarLabel.textContent = tr("Add to Calendar");
     fields.repeatInterval.value = item.repeatInterval || 1;
     fields.repeatUnit.value = repeatUnits[item.repeat] ? item.repeat : "day";
@@ -3148,7 +3161,8 @@
       title:title || tr("New Reminder"),
       date, time, alertDate:dateFormat.format(alert), alertTime:clockFormat.format(alert),
       location:place?.[1].trim() || "", repeat, repeatInterval:customUnit ? interval : 1,
-      urgent:!noAlarm && (Boolean(alarm) || alarmDefault.checked)
+      urgent:!noAlarm && (Boolean(alarm) || alarmDefault.checked),
+      calendar: calendarDefault.checked
     };
   }
 
