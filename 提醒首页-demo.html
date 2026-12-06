@@ -80,6 +80,10 @@
   .alarm-toggle{display:grid;justify-items:center;gap:2px;border:0;background:none;color:var(--muted);padding:0}
   .alarm-icon{display:grid;place-items:center;width:var(--card-alarm-width,48px);height:44px;border:1px solid transparent;border-radius:9px}
   .alarm-control{grid-column:2;grid-row:1 / span 2;align-self:center;display:grid;justify-items:center;gap:2px;color:var(--muted);font-size:11px;white-space:nowrap}
+  .alarm-toggle::before,.alarm-toggle::after,.alarm-toggle>span:last-child{grid-area:2 / 1}
+  .alarm-toggle::before,.alarm-toggle::after{visibility:hidden}
+  .alarm-toggle::before{content:attr(data-inactive-label)}
+  .alarm-toggle::after{content:attr(data-active-label)}
   .alarm-toggle svg{width:27px;height:27px}
   .alarm-toggle[aria-checked="true"] .alarm-icon,.group-alarm[aria-checked="true"] .alarm-icon{border-color:#eed2c8;background:#ffe9df;color:var(--red)}
   .card[data-paused="true"] .alarm-toggle{opacity:.62}
@@ -2477,6 +2481,8 @@
         timing.addEventListener("click", () => openTimingMenu(item));
         const toggle = element("button", "alarm-toggle");
         toggle.type = "button";
+        toggle.dataset.inactiveLabel = tr("Add Alarm");
+        toggle.dataset.activeLabel = tr("Alarm Added");
         const icon = element("span", "alarm-icon");
         icon.innerHTML = alarmClockIcon;
         toggle.append(icon, element("span", "", tr(item.urgent ? "Alarm Added" : "Add Alarm")));
