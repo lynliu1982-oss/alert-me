@@ -1908,10 +1908,14 @@
     return item.done || (oneTimeReminder(item) && reminderTimestamp(item) <= now);
   }
 
+  function isCompleted(item, now) {
+    return item.done || (!item.reopenedOverdue && isPast(item, now));
+  }
+
   function visible(item, now) {
     if (filter === "todo") return item.todo && !item.done;
-    if (filter === "history") return isPast(item, now);
-    return !isPast(item, now) && (filter === "all" || !item.todo);
+    if (filter === "history") return isCompleted(item, now);
+    return !isCompleted(item, now) && (filter === "all" || !item.todo);
   }
 
   function attachSwipe(area, card, remove, focusSelector = ".title-button") {
@@ -2198,7 +2202,10 @@
     removeGroup.tabIndex = -1;
     removeGroup.setAttribute("aria-label", deleteEventLabels[locale]);
     removeGroup.addEventListener("click", () => {
-      pendingGroupDeletion = item;
+      const members = membersOf(item);
+      pendingGroupDeletion = done ? entries : members;
+      deleteGroupDialog.querySelector("#delete-group-heading").textContent = pendingGroupDeletion.length === members.length
+        ? deleteEventLabels[locale] : tr("Delete") + " · " + item.title;
       deleteGroupDialog.returnValue = "";
       deleteGroupDialog.showModal();
     });
@@ -2217,7 +2224,7 @@
         ? shortDate(member.alertDate) + " · " + member.alertTime : member.alertTime;
       const time = element("button", "group-time", label);
       time.type = "button";
-      time.disabled = isPast(member, Date.now());
+      time.disabled = done;
       time.addEventListener("click", () => openSlot(member));
       const alarm = element("button", "group-alarm");
       alarm.type = "button";
@@ -2225,7 +2232,7 @@
       alarm.dataset.alarmId = member.id;
       updateReminderAlarmButton(alarm, member);
       alarm.setAttribute("aria-label", member.alertTime + " · " + tr("Alarm"));
-      alarm.disabled = time.disabled;
+      alarm.disabled = isPast(member, Date.now());
       alarm.innerHTML = '<span class="alarm-icon">' + alarmClockIcon + '</span>';
       alarm.addEventListener("click", () => void toggleReminderAlarm(member));
       const remove = element("button", "group-time-delete", "−");
@@ -2267,19 +2274,11 @@
 
   function setCompletion(items, done) {
     const now = Date.now();
-    const day = 86400000;
-    const oneTime = items.filter(oneTimeReminder);
-    const postpone = done ? 0 : oneTime.reduce((days, item) => {
-      const scheduled = reminderTimestamp(item);
-      return scheduled <= now ? Math.max(days, Math.floor((now - scheduled) / day) + 1) : days;
-    }, 0);
-    if (postpone) {
-      for (const item of oneTime) {
-        item.date = shiftDate(item.date, postpone);
-        item.alertDate = shiftDate(item.alertDate, postpone);
-      }
+    for (const item of items) {
+      if (!done && oneTimeReminder(item) && reminderTimestamp(item) <= now) item.reopenedOverdue = true;
+      else delete item.reopenedOverdue;
+      item.done = done;
     }
-    for (const item of items) item.done = done;
     persist();
     const [item] = items;
     if (!done && filter === "history") changeFilter(item.todo ? "todo" : "pending");
@@ -2310,7 +2309,7 @@
     for (const time of times) {
       const schedule = withReminderTime(source, time);
       if (!schedule) continue;
-      const item = {...source, ...schedule, id:reminderId(), done:false, urgent, example:false};
+      const item = {...source, ...schedule, id:reminderId(), done:false, reopenedOverdue:false, urgent, example:false};
       reminders.push(item);
       saved.push(item);
     }
@@ -2335,11 +2334,13 @@
     pendingGroupDeletion = undefined;
   });
 
-  function deleteReminderGroup(item) {
-    const members = membersOf(item);
+  function deleteReminderGroup(members) {
+    const [item] = members;
     if (!reminders.includes(item)) return;
     const ids = new Set(members.map(member => member.id));
     reminders = reminders.filter(member => !ids.has(member.id));
+    const remaining = membersOf(item);
+    if (remaining.length === 1) delete remaining[0].groupId;
     expandedGroups.delete(item.groupId);
     persist();
     render(item.id, ".group-header");
@@ -2412,7 +2413,7 @@
     }
     for (const button of filterButtons) {
       const kind = button.dataset.filter;
-      const count = new Set(reminders.filter(item => !isPast(item, now) &&
+      const count = new Set(reminders.filter(item => !isCompleted(item, now) &&
         (kind === "all" || (kind === "todo" && item.todo) || (kind === "pending" && !item.todo)))
         .map(item => item.groupId || item.id)).size;
       const badge = button.querySelector(".tab-badge");
@@ -2481,6 +2482,7 @@
         timing.addEventListener("click", () => openTimingMenu(item));
         const toggle = element("button", "alarm-toggle");
         toggle.type = "button";
+        toggle.disabled = isPast(item, now);
         toggle.dataset.inactiveLabel = tr("Add Alarm");
         toggle.dataset.activeLabel = tr("Alarm Added");
         const icon = element("span", "alarm-icon");
@@ -2520,20 +2522,16 @@
           if (!event.target.closest("button, select, label")) openEditor(item);
         });
       }
-      const completed = isPast(item, now);
+      const completed = isCompleted(item, now);
       const done = completionButton(item.title, completed, () => setCompletion([item], !completed));
       if (completed) {
         for (const control of card.querySelectorAll("button, select")) control.disabled = true;
-        row.append(done, card);
-        cards.append(row);
-        if (item.id === focusId) row.querySelector(focusClass)?.focus();
-        continue;
       }
       const swipeArea = element("div", "swipe-area");
       const remove = element("button", "swipe-delete", tr("Delete"));
       remove.type = "button";
       remove.tabIndex = -1;
-      remove.setAttribute("aria-label", "Delete · " + item.title);
+      remove.setAttribute("aria-label", tr("Delete") + " · " + item.title);
       remove.addEventListener("click", () => {
         reminders = reminders.filter(reminder => reminder.id !== item.id);
         feedback.textContent = "";
@@ -3136,11 +3134,14 @@
 
   function saveAndShow(id, saved) {
     feedback.textContent = "";
-    persist();
     const requested = reminders.find(item => item.id === id);
     const now = Date.now();
-    const item = isPast(requested, now) ? saved?.find(member => !isPast(member, now)) || requested : requested;
-    changeFilter(isPast(item, now) ? "history" : filter === "all" ? "all" : item.todo ? "todo" : "pending");
+    for (const member of saved || [requested]) {
+      if (!isPast(member, now)) delete member.reopenedOverdue;
+    }
+    persist();
+    const item = isCompleted(requested, now) ? saved?.find(member => !isCompleted(member, now)) || requested : requested;
+    changeFilter(isCompleted(item, now) ? "history" : filter === "all" ? "all" : item.todo ? "todo" : "pending");
     Array.from(cards.children).find(row => row.dataset.reminderId === item.id ||
       (item.groupId && row.dataset.groupId === item.groupId))
       ?.scrollIntoView({ block:"nearest" });
