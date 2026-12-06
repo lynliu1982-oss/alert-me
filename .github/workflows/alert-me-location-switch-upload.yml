@@ -1,4 +1,4 @@
-name: Upload Alert Me Reminder Editor Fix to external TestFlight
+name: Upload Alert Me Grouped Reminder Controls to external TestFlight
 on:
   push:
     branches: [codex/alert-me-location-switch-release]
@@ -71,14 +71,15 @@ jobs:
           ditto -x -k AlertMe-TestFlight.ipa verified-app
           app=verified-app/Payload/App.app
           [[ $(/usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" "$app/Info.plist") == com.lennywang1331.elertme ]]
-          [[ $(/usr/libexec/PlistBuddy -c "Print CFBundleVersion" "$app/Info.plist") == 47356679845 ]]
-          [[ $(/usr/libexec/PlistBuddy -c "Print AlterMeDisplayVersion" "$app/Info.plist") == v20261204-2247 ]]
+          [[ $(/usr/libexec/PlistBuddy -c "Print CFBundleVersion" "$app/Info.plist") == 47588582061 ]]
+          [[ $(/usr/libexec/PlistBuddy -c "Print AlterMeDisplayVersion" "$app/Info.plist") == v20261206-0835 ]]
           grep -Fq 'getLocationAuthorization' "$app/public/index.html"
           grep -Fq 'syncCalendar(false, item)' "$app/public/index.html"
           [[ $(shasum -a 256 "$app/WarmMallet15s.caf" | cut -d ' ' -f 1) == 84875dcccbc212fb9ee20e1fab700227f1537ab95af2443450aff64f2cc318de ]]
           grep -Fq 'function draftTimeList(' "$app/public/index.html"
           grep -Fq 'function additionalTimeValues(' "$app/public/index.html"
-          grep -Fq 'id="additional-times"' "$app/public/index.html"
+          grep -Fq 'id="delete-group-dialog"' "$app/public/index.html"
+          grep -Fq 'function updateAdditionalTimeLabels(' "$app/public/index.html"
           codesign --verify --deep --strict "$app"
           issuer=$(cat asc-issuer-id)
           xcrun altool --upload-app -f AlertMe-TestFlight.ipa --type ios --apiKey "$api_key" --apiIssuer "$issuer"
@@ -126,10 +127,15 @@ jobs:
           }
 
           const app = '6841017711';
-          const version = '47356679845';
+          const version = '47588582061';
           const groups = await api('betaGroups?' + new URLSearchParams({'filter[app]':app}));
-          const group = groups.find(g => g.attributes.name === '测试' && g.attributes.isInternalGroup === false);
-          if (!group) throw Error('The external TestFlight group 测试 could not be found.');
+          const desiredGroups = [
+            groups.find(g => g.attributes.name === '测试' && g.attributes.isInternalGroup === false),
+            groups.find(g => g.attributes.name.trim().toLowerCase() === 'vibe') ||
+              groups.find(g => /^vibe[\s_-]*测试组?$/i.test(g.attributes.name.trim()))
+          ];
+          console.log('VIBE_GROUP ' + JSON.stringify(desiredGroups[1] ? {name:desiredGroups[1].attributes.name,internal:desiredGroups[1].attributes.isInternalGroup} : {missing:true}));
+          if (!desiredGroups[0]) throw Error('The external TestFlight group 测试 could not be found.');
           const route = 'builds?' + new URLSearchParams({'filter[app]':app,'filter[version]':version});
           let build;
           for (let attempt = 0; attempt < 58; attempt++) {
@@ -145,13 +151,15 @@ jobs:
           }
           console.log('APPLE_BUILD_VALID ' + version);
           if (build.attributes.buildAudienceType === 'INTERNAL_ONLY') throw Error('Apple marked this build Internal Only.');
-          const groupPath = 'betaGroups/' + group.id;
           const buildPath = 'builds/' + build.id;
-          const members = await api(groupPath + '/betaTesters?limit=200');
-          const hasBuild = async () => (await api(groupPath + '/builds?limit=200')).some(b => b.id === build.id);
-          if (!await hasBuild()) await api(groupPath + '/relationships/builds','POST',[{type:'builds',id:build.id}]);
-          if (!await hasBuild()) throw Error('Could not verify external group membership for this build.');
-          console.log('EXTERNAL_GROUP_ATTACHED ' + JSON.stringify({version, group:group.attributes.name, testers:members.length}));
+          for (const group of desiredGroups.filter(Boolean)) {
+            const groupPath = 'betaGroups/' + group.id;
+            const members = await api(groupPath + '/betaTesters?limit=200');
+            const hasBuild = async () => (await api(groupPath + '/builds?limit=200')).some(b => b.id === build.id);
+            if (!await hasBuild()) await api(groupPath + '/relationships/builds','POST',[{type:'builds',id:build.id}]);
+            if (!await hasBuild()) throw Error('Could not verify membership for ' + group.attributes.name);
+            console.log('GROUP_ATTACHED ' + JSON.stringify({version,group:group.attributes.name,internal:group.attributes.isInternalGroup,testers:members.length}));
+          }
 
           const detail = async () => (await api(buildPath + '/buildBetaDetail')).attributes;
           const state = await detail();
@@ -163,7 +171,7 @@ jobs:
           } else if (state.externalBuildState === 'READY_FOR_BETA_SUBMISSION') {
             const localizations = await api(buildPath + '/betaBuildLocalizations');
             const english = localizations.find(x => x.attributes.locale === 'en-US');
-            const whatsNew = 'In Add Event, use Add Reminder Time twice to set 08:00, 12:00 and 17:00 on one reminder. Save, expand the single card, and change only the middle time. Also try a sentence with three consecutive times.';
+            const whatsNew = 'Try numbering multiple reminder times, completing a grouped event, and deleting one reminder time or the entire event. Check the alarm switch for each individual time.';
             if (!english) {
               await api('betaBuildLocalizations','POST',{type:'betaBuildLocalizations',attributes:{locale:'en-US',whatsNew},relationships:{build:{data:{type:'builds',id:build.id}}}});
             } else if (!english.attributes.whatsNew?.trim()) {
