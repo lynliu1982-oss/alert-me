@@ -217,7 +217,7 @@ jobs:
             if (!locales.length) {
               await api('betaBuildLocalizations', 'POST', {
                 type:'betaBuildLocalizations',
-                attributes:{locale:'zh-Hans', whatsNew:'应用更名为 Remind Me。提醒卡片显示下一次实际提醒时间，过期项目移入已完成，并新增粉色主题。'},
+                attributes:{locale:'zh-Hans', whatsNew:'提醒卡片加宽，标题有更多空间。日期区按日期、时间、星期排列；商务蓝主题配色更鲜明。'},
                 relationships:{build:{data:buildRef}}
               });
             }
