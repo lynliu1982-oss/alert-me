@@ -1798,9 +1798,9 @@
     const now = lastCalendarSyncAt = Date.now();
     const actual = reminders.filter(item => !item.todo && !item.example);
     const calendarEnabled = localStorage.getItem(calendarSyncKey) !== "off";
-    const events = actual.filter(item => !isPast(item, now) && item.calendar !== false && calendarEnabled).map(calendarEvent)
+    const events = actual.filter(item => !isEventPast(item, now) && item.calendar !== false && calendarEnabled).map(calendarEvent)
       .filter(event => Number.isFinite(event.startsAt));
-    const removed = actual.filter(item => isPast(item, now) || item.calendar === false || !calendarEnabled).concat(deleted.filter(item => !item.todo)).map(calendarEvent)
+    const removed = actual.filter(item => isEventPast(item, now) || item.calendar === false || !calendarEnabled).concat(deleted.filter(item => !item.todo)).map(calendarEvent)
       .filter(event => Number.isFinite(event.startsAt)).map(({id, startsAt}) => ({id, startsAt}));
     try {
       const { state, cleanupPending } = await bridge.sync(events, askPermission, removed);
@@ -1987,6 +1987,20 @@
 
   function oneTimeReminder(item) {
     return !item.todo && (!item.repeat || item.repeat === "none");
+  }
+
+  // The calendar event represents the event itself, not the alert: it stays
+  // synced until the event time passes, even if the reminder alert fired
+  // earlier (提前) or already passed. isPast (alert-based) is for the
+  // app's own done/overdue state, not for deciding what lives in Calendar.
+  function eventTimestamp(item) {
+    return Date.parse(item.date + "T" + item.time + ":00+08:00");
+  }
+
+  function isEventPast(item, now) {
+    if (item.done) return true;
+    if (item.todo) return toDoDeadline(item) <= now;
+    return oneTimeReminder(item) && eventTimestamp(item) <= now;
   }
 
   function isPast(item, now) {
