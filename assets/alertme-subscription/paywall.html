@@ -105,6 +105,15 @@
     .actions { bottom:max(8.5%,env(safe-area-inset-bottom)); }
       .paywall-back { position:sticky; top:max(10px,env(safe-area-inset-top)); z-index:5; align-self:flex-end; flex:0 0 44px; float:right; margin:10px 10px -54px 0; border:1px solid #fff4db55; cursor:pointer; background:#2b1d17db; }
     .paywall .offer { clear:none; }
+    /* Developer test panel (test only): opened by 7 taps on the brand row.
+       No visible button or hint points to it. */
+    #paywall-developer-dialog { border:1px solid #e4b76c67; border-radius:14px; background:#322416; color:#fff4db; padding:1.1rem 1.2rem; max-width:min(92vw,26rem); }
+    #paywall-developer-dialog::backdrop { background:#140b0588; }
+    #paywall-developer-dialog h2 { margin:0 0 .6rem; font-size:1.15rem; }
+    #paywall-developer-dialog p { margin:0 0 .9rem; line-height:1.55; font-size:.95rem; }
+    #paywall-developer-dialog .dev-actions { display:flex; gap:.6rem; flex-wrap:wrap; }
+    #paywall-developer-dialog button { min-height:44px; padding:.55rem .95rem; border-radius:999px; border:1px solid #ffe29a; background:linear-gradient(105deg,#ffdf79,#ffc044); color:#29190c; font-weight:700; cursor:pointer; }
+    #paywall-developer-dialog button.secondary { background:transparent; color:#fff4db; border-color:#fff4db55; }
   </style>
 </head>
 <body>
@@ -147,6 +156,15 @@
         </nav>
       </div>
     </section>
+    <dialog id="paywall-developer-dialog" aria-labelledby="paywall-developer-heading">
+      <h2 id="paywall-developer-heading">订阅测试（仅供测试）</h2>
+      <p id="paywall-developer-status" role="status"></p>
+      <div class="dev-actions">
+        <button type="button" id="paywall-reset-trial">重置试用</button>
+        <button type="button" id="paywall-expire-trial">试用到期</button>
+        <button type="button" id="paywall-developer-close" class="secondary">关闭</button>
+      </div>
+    </dialog>
 </main>
 <!-- Loads the bundled web bridge (built by build-web.mjs) so window.shijiSubscription
      (StoreKit) is available on this page in the iPhone app. In the web preview the
@@ -329,6 +347,58 @@
       restoreButton.disabled = false;
     }
   });
+
+  /* Developer test panel (test only): 7 taps on the brand row open it, mirroring
+     the home page's 7-tap developer dialog (same 1200ms tap-gap reset, 7th tap
+     opens). Hidden — no button, hint, or text points to it. It lets a tester
+     reset/expire the trial from the paywall itself, so an expired trial no
+     longer locks the developer controls away entirely. Works in locked mode,
+     normal (trial) mode, and the web preview. */
+  const devDialog = document.getElementById("paywall-developer-dialog");
+  const devStatus = document.getElementById("paywall-developer-status");
+  const trialStartKey = "alterme-trial-start";
+  const subscribedKey = "alterme-subscribed";
+  const trialLengthMs = 7 * 24 * 60 * 60 * 1000;
+  function paywallTrialStartMs() {
+    const stored = Number(localStorage.getItem(trialStartKey));
+    if (Number.isFinite(stored) && stored > 0) return stored;
+    const start = Date.now();
+    localStorage.setItem(trialStartKey, String(start));
+    return start;
+  }
+  function paywallTrialDaysLeft(now = Date.now()) {
+    return Math.ceil((paywallTrialStartMs() + trialLengthMs - now) / 86400000);
+  }
+  function paywallIsSubscribedLocal() { return localStorage.getItem(subscribedKey) === "1"; }
+  function refreshPaywallDevStatus() {
+    if (!devStatus) return;
+    const start = Number(localStorage.getItem(trialStartKey)) || 0;
+    const started = start ? new Date(start).toLocaleString() : "未开始";
+    devStatus.textContent = "试用开始：" + started + "；剩余：" + Math.max(0, paywallTrialDaysLeft()) + " 天；本地订阅标记：" + (paywallIsSubscribedLocal() ? "已订阅" : "未订阅");
+  }
+  let paywallDevTaps = 0;
+  let lastPaywallDevTap = 0;
+  document.querySelector(".offer-brand").addEventListener("click", () => {
+    const now = Date.now();
+    if (now - lastPaywallDevTap > 1200) paywallDevTaps = 0;
+    lastPaywallDevTap = now;
+    if (++paywallDevTaps !== 7) return;
+    paywallDevTaps = 0;
+    if (!devDialog.open) devDialog.showModal();
+    refreshPaywallDevStatus();
+  });
+  document.getElementById("paywall-reset-trial").addEventListener("click", () => {
+    localStorage.removeItem(subscribedKey);
+    localStorage.setItem(trialStartKey, String(Date.now()));
+    refreshPaywallDevStatus();
+    location.replace("./index.html");
+  });
+  document.getElementById("paywall-expire-trial").addEventListener("click", () => {
+    localStorage.setItem(trialStartKey, String(Date.now() - 8 * 24 * 3600 * 1000));
+    localStorage.removeItem(subscribedKey);
+    refreshPaywallDevStatus();
+  });
+  document.getElementById("paywall-developer-close").addEventListener("click", () => devDialog.close());
 </script>
 </body>
 </html>
