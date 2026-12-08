@@ -192,9 +192,9 @@
 
   .header-actions,.date-row{display:flex;align-items:center;gap:6px}
   .header-action{padding:7px 8px;background:var(--control);border-color:var(--header-control-line,var(--selected-line));white-space:nowrap}
-  .header-actions{display:grid;grid-template-columns:repeat(3,minmax(0,auto))}
+  .header-actions{display:grid;grid-template-columns:repeat(2,minmax(0,auto));justify-items:end}
   .header-actions .header-action{display:grid;place-items:center;min-inline-size:44px;block-size:44px}
-  .trial-badge{place-self:center;padding:5px 10px;border-radius:999px;background:#f8cf7e;color:#573519;font-size:.78rem;font-weight:650;white-space:nowrap}
+  .trial-badge{grid-column:1/-1;justify-self:end;padding:0;background:none;color:var(--muted);font-size:11px;font-weight:400;line-height:1.2;white-space:nowrap}
   .developer-test-actions{display:flex;gap:8px;flex-wrap:wrap}
   #open-settings{padding:0;color:var(--accent)}
   .repeat select{-webkit-tap-highlight-color:transparent}
