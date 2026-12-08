@@ -2997,6 +2997,23 @@
     const urgent = !todo && editedAlarm;
     if (urgent && !existing.urgent && !await allowAlarmAction()) return;
     if (!dialog.open || editingId !== existing.id) return;
+    if (existing === manualItem && !todo && !times.length) {
+      const listed = draftTimeList(item.title);
+      if (listed?.length > 1) {
+        const saved = listed.map(slot => ({
+          ...slot, id:reminderId(), paused:false, urgent, example:false,
+          calendar:item.calendar !== false,
+          ...(slot.repeat === "none" && item.repeat !== "none"
+            ? { repeat:item.repeat, repeatInterval:item.repeatInterval } : {})
+        }));
+        reminders.push(...saved);
+        manualItem = null;
+        pendingPermissionPrompt = true;
+        dialog.close();
+        saveAndShow(saved[0].id, saved);
+        return;
+      }
+    }
     Object.assign(existing, item, { todo, urgent, example:false });
     if (existing === manualItem) { reminders.push(existing); manualItem = null; if (!todo) pendingPermissionPrompt = true; }
     const saved = [existing];
@@ -3137,13 +3154,26 @@
       })
       .replace(/\b(?:at\s+)?(?:12\s+)?(noon|midnight)\b/gi, (_, value) => value.toLowerCase() === "noon" ? " 12:00 " : " 00:00 ")
       .replace(/\bat\s+(?=(?:[01]?\d|2[0-3]):[0-5]\d\b)/gi, " ")
-      .replace(/\bat\s+([01]?\d|2[0-3])\s+o['’]clock\b/gi, " $1:00 ")
+      .replace(new RegExp(`\\b(?:at\\s+)?(\\d{1,2}|${small.join("|")})\\s+o['’]clock\\b`, "gi"), (match, value) => {
+        const hour = /^\d/.test(value) ? Number(value) : number(value.toLowerCase());
+        return hour <= 23 ? ` ${hour}点 ` : match;
+      })
       .replace(/\bat\s+([01]?\d|2[0-3])(?![\d:])(?!\s*(?:st|nd|rd|th)\b)/gi, " $1点 ")
       .replace(new RegExp(`\\bat\\s+(${small.slice(1).join("|")})\\b`, "gi"), (_, word) => ` ${number(word.toLowerCase())}点 `)
       .replace(/(\d{1,2}点\s+and\s+)([01]?\d|2[0-3])(?![\d:点时])/gi, "$1$2点")
       .replace(/(\d{1,2}点\s+and\s+)([01]?\d|2[0-3])(?![\d:点时])/gi, "$1$2点")
       .replace(/(:[0-5]\d\s+and\s+)([01]?\d|2[0-3])(?![\d:点时])/gi, "$1$2点")
       .replace(/(:[0-5]\d\s+and\s+)([01]?\d|2[0-3])(?![\d:点时])/gi, "$1$2点")
+      .replace(new RegExp(`(\\d{1,2}点\\s+and\\s+)(${small.slice(1).join("|")})\\b`, "gi"),
+        (_, prefix, word) => `${prefix}${number(word.toLowerCase())}点`)
+      .replace(new RegExp(`(:[0-5]\\d\\s+and\\s+)(${small.slice(1).join("|")})\\b`, "gi"),
+        (_, prefix, word) => `${prefix}${number(word.toLowerCase())}点`)
+      .replace(/(?<![\d:])([01]?\d|2[0-3])\s+and\s+([01]?\d|2[0-3])(?![\d:])/gi, (match, first, second) =>
+        Number(second) > 12 || /\b(?:daily|every day|twice a day)\b/i.test(input)
+          ? `${first}点 and ${second}点` : match)
+      .replace(new RegExp(`\\b(${small.slice(1).join("|")})\\s+and\\s+(${small.slice(1).join("|")})\\b`, "gi"),
+        (match, first, second) => /\b(?:daily|every day|twice a day)\b/i.test(input)
+          ? `${number(first.toLowerCase())}点 and ${number(second.toLowerCase())}点` : match)
       .replace(/\bto(?=\s+\S)/i, (value, index, text) => /^\s*(?:[\d:.年月日分钟以后今天明后晚上周每\s-]+)?$/.test(text.slice(0,index)) ? " " : value);
   }
 
@@ -3290,7 +3320,7 @@
       .replace(/(?<=[点时半分]|:\d{2})\s*(?=(?:凌晨|早上|早晨|上午|中午|下午|傍晚|晚上|夜里)?\s*[\d零〇一二两三四五六七八九十]{1,3}(?:点|时|:\d{2}))/g, "、");
     const daily = /每天|每日/;
     const clock = /(?:凌晨|早上|早晨|上午|中午|下午|傍晚|晚上|夜里)?\s*[0-9零〇一二两三四五六七八九十]{1,3}(?::\d{2}|点(?:半|[一三]刻|\d{1,2}分)?|时(?:\d{1,2}分?)?)?/.source;
-    const join = /\s*(?:[,、/，]|和|及|与|\band\b)\s*(?:\bat\s+)?/.source;
+    const join = /\s*(?:(?:[,、/，]\s*)?(?:\band\b|&|和|及|与)|[,、/，])\s*(?:\bat\s+)?/.source;
     const match = text.match(new RegExp("(?<![\\d:])" + clock + "(?:" + join + clock + ")+", "i"));
     if (!match) return null;
     const parts = match[0].split(new RegExp(join, "i")).map(part => part.trim());
@@ -3329,7 +3359,10 @@
   }
 
   function draftTasks(input, now = new Date()) {
-    const clauses = input.normalize("NFKC").split(/[。；;\n]+/).map(part => part.trim()).filter(Boolean);
+    const joinedTimes = input.normalize("NFKC")
+      .replace(/(:\d{2}|点)\s*[;；。\n]+\s*(?:and\s+)?(?=(?:at\s+)?\d)/gi, "$1 and ")
+      .replace(/(:\d{2})\.\s+(?=\d{1,2}:\d{2})/g, "$1 and ");
+    const clauses = joinedTimes.split(/[。；;\n]+/).map(part => part.trim()).filter(Boolean);
     const items = (clauses.length ? clauses : [input]).flatMap(clause => {
       const expanded = expandWeekdays(clause, now);
       if (expanded) {
@@ -3363,8 +3396,7 @@
     const matches = new Map();
     for (const item of items) {
       if (item.todo || item.groupId || !["none","day"].includes(item.repeat)) continue;
-      const key = JSON.stringify([item.title, item.location, item.repeat, item.repeatInterval,
-        item.repeat === "none" ? item.date : ""]);
+      const key = JSON.stringify([item.title, item.location, item.repeat, item.repeatInterval]);
       if (!matches.has(key)) matches.set(key, []);
       matches.get(key).push(item);
     }
