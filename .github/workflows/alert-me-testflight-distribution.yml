@@ -57,7 +57,8 @@ jobs:
           grep -Fq 'data-theme-option="wheat"' "$app/public/index.html"
           [[ -s "$app/Assets.car" && -s "$app/AppIcon60x60@2x.png" ]]
           grep -Fq 'speech.start({ locale })' "$app/public/index.html"
-          grep -Fq './index.html#subscribe' "$app/public/onboarding.html"
+          grep -Fq 'href="./index.html"' "$app/public/onboarding.html"
+          ! grep -Fq '#subscribe' "$app/public/onboarding.html"
           test "$(wc -c < "$app/public/onboarding.html")" -gt 4000000
           for theme in cyberpunk business forest; do grep -Fq "data-theme-option=\"$theme\"" "$app/public/index.html"; done
           [[ $(/usr/libexec/PlistBuddy -c 'Print AlterMeDisplayVersion' "$app/Info.plist") == v20261204-0908 ]]

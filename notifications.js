@@ -1,7 +1,6 @@
 import { Capacitor, registerPlugin } from "@capacitor/core";
 import { LocalNotifications } from "@capacitor/local-notifications";
 import { syncAlarms } from "./alarms.js";
-import "./subscriptions.js";
 
 const maxPending = 60;
 const chinaOffset = 8 * 60 * 60 * 1000;

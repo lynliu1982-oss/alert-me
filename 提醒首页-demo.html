@@ -192,10 +192,8 @@
 
   .header-actions,.date-row{display:flex;align-items:center;gap:6px}
   .header-action{padding:7px 8px;background:var(--control);border-color:var(--header-control-line,var(--selected-line));white-space:nowrap}
-  .header-actions{display:grid;grid-template-columns:repeat(2,minmax(0,auto));justify-items:end}
+  .header-actions{display:grid;grid-template-columns:minmax(0,auto);justify-items:end}
   .header-actions .header-action{display:grid;place-items:center;min-inline-size:44px;block-size:44px}
-  .trial-badge{grid-column:1/-1;justify-self:end;padding:0;background:none;color:var(--muted);font-size:11px;font-weight:400;line-height:1.2;white-space:nowrap}
-  .developer-test-actions{display:flex;gap:8px;flex-wrap:wrap}
   #open-settings{padding:0;color:var(--accent)}
   .repeat select{-webkit-tap-highlight-color:transparent}
   .repeat select:focus{outline:none}
@@ -262,7 +260,7 @@
 <header class="page-header">
   <div class="shell">
     <button class="brand" type="button" id="developer-trigger"><span class="mark"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 20a2 2 0 0 0 4 0"/></svg></span>Remind Me</button>
-    <div class="header-actions"><span class="trial-badge" id="trial-badge" role="status" hidden></span><button class="filter header-action" id="subscribe" type="button">Subscribe</button><button class="filter header-action" id="open-settings" type="button" aria-label="Settings" title="Settings" aria-haspopup="dialog"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 3h4l.5 2.4 1.6.9 2.3-.8 2 3.5-1.8 1.6v1.8l1.8 1.6-2 3.5-2.3-.8-1.6.9L14 20h-4l-.5-2.4-1.6-.9-2.3.8-2-3.5 1.8-1.6v-1.8L3.6 9l2-3.5 2.3.8 1.6-.9L10 3Z"/><circle cx="12" cy="11.5" r="3"/></svg></button></div>
+    <div class="header-actions"><button class="filter header-action" id="open-settings" type="button" aria-label="Settings" title="Settings" aria-haspopup="dialog"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M10 3h4l.5 2.4 1.6.9 2.3-.8 2 3.5-1.8 1.6v1.8l1.8 1.6-2 3.5-2.3-.8-1.6.9L14 20h-4l-.5-2.4-1.6-.9-2.3.8-2-3.5 1.8-1.6v-1.8L3.6 9l2-3.5 2.3.8 1.6-.9L10 3Z"/><circle cx="12" cy="11.5" r="3"/></svg></button></div>
   </div>
 </header>
 <div class="page-content">
@@ -375,14 +373,6 @@
     <h3 id="speech-diagnostics-heading">语音诊断</h3>
     <pre id="speech-diagnostics" aria-live="polite" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre>
   </section>
-  <section aria-labelledby="subscription-test-heading">
-    <h3 id="subscription-test-heading">订阅测试（仅供测试）</h3>
-    <p id="subscription-test-status" role="status"></p>
-    <div class="developer-test-actions">
-      <button type="button" class="pause" id="expire-trial-test">试用到期</button>
-      <button type="button" class="pause" id="reset-trial-test">重置试用</button>
-    </div>
-  </section>
   <form method="dialog" class="editor-foot">
     <button type="button" class="pause" id="replay-onboarding">重走流程</button>
     <button type="button" class="pause" id="refresh-speech-diagnostics">刷新</button>
@@ -494,8 +484,6 @@
   "Upcoming": "待提醒",
   "To-dos": "待办",
   "Completed": "已完成",
-  "Subscribe": "订阅",
-  "Trial: {days} days left": "试用还剩 {days} 天",
   "Language": "语言",
   "Settings": "设置",
   "Theme": "主题",
@@ -634,8 +622,6 @@
     "Upcoming": "Próximos",
     "To-dos": "Tareas",
     "Completed": "Hechos",
-    "Subscribe": "Suscribirse",
-    "Trial: {days} days left": "Prueba: quedan {days} días",
     "Language": "Idioma",
     "Settings": "Ajustes",
     "Theme": "Tema",
@@ -778,8 +764,6 @@
     "Upcoming": "À venir",
     "To-dos": "Tâches",
     "Completed": "Terminés",
-    "Subscribe": "S’abonner",
-    "Trial: {days} days left": "Essai : il reste {days} jours",
     "Language": "Langue",
     "Settings": "Réglages",
     "Theme": "Thème",
@@ -922,8 +906,6 @@
     "Upcoming": "Anstehend",
     "To-dos": "Aufgaben",
     "Completed": "Erledigt",
-    "Subscribe": "Abonnieren",
-    "Trial: {days} days left": "Testphase: noch {days} Tage",
     "Language": "Sprache",
     "Settings": "Einstellungen",
     "Theme": "Design",
@@ -1066,8 +1048,6 @@
     "Upcoming": "予定",
     "To-dos": "タスク",
     "Completed": "完了",
-    "Subscribe": "登録する",
-    "Trial: {days} days left": "試用期間：あと {days} 日",
     "Language": "言語",
     "Settings": "設定",
     "Theme": "テーマ",
@@ -1210,8 +1190,6 @@
     "Upcoming": "A seguir",
     "To-dos": "Tarefas",
     "Completed": "Concluídos",
-    "Subscribe": "Assinar",
-    "Trial: {days} days left": "Teste: faltam {days} dias",
     "Language": "Idioma",
     "Settings": "Ajustes",
     "Theme": "Tema",
@@ -1408,69 +1386,14 @@
     localStorage.setItem(calendarSyncKey, calendarSync.checked ? "on" : "off");
     syncCalendar();
   });
-  /* Subscription trial and membership gate.
-     Trial: 7 days from first launch (localStorage "alterme-trial-start"). While the
-     trial runs, the whole app is usable. Once it has expired without an active
-     subscription, the whole app is locked behind the paywall
-     (paywall.html?locked=1), which cannot be dismissed in the iPhone app — the
-     only options are to subscribe or to uninstall. Membership is checked with
-     StoreKit when available; the local "alterme-subscribed" flag is only a
-     fast-path cache for this gate and the web-preview fallback. */
-  const trialStartKey = "alterme-trial-start";
-  const subscribedKey = "alterme-subscribed";
-  const trialLengthMs = 7 * 24 * 60 * 60 * 1000;
-  function trialStartMs() {
-    const stored = Number(localStorage.getItem(trialStartKey));
-    if (Number.isFinite(stored) && stored > 0) return stored;
-    const start = Date.now();
-    localStorage.setItem(trialStartKey, String(start));
-    return start;
+  /* Remind Me is completely free: no trial, no paywall, no subscription gate.
+     Clear the retired trial/subscription keys so no stale state can lock anyone
+     out; reminders, to-dos, and settings are untouched. */
+  localStorage.removeItem("alterme-trial-start");
+  localStorage.removeItem("alterme-subscribed");
+  if (window.Capacitor?.getPlatform() === "ios" && !localStorage.getItem(onboardingKey)) {
+    location.replace("./onboarding.html");
   }
-  function trialDaysLeft(now = Date.now()) {
-    return Math.ceil((trialStartMs() + trialLengthMs - now) / 86400000);
-  }
-  function isSubscribedLocal() { return localStorage.getItem(subscribedKey) === "1"; }
-  function updateTrialBadge() {
-    const badge = document.querySelector("#trial-badge");
-    if (!badge) return;
-    const days = trialDaysLeft();
-    if (isSubscribedLocal() || days <= 0) { badge.hidden = true; return; }
-    badge.hidden = false;
-    badge.textContent = tr("Trial: {days} days left").replace("{days}", String(days));
-  }
-  async function refreshSubscriptionStatus() {
-    const bridge = window.shijiSubscription;
-    if (!bridge?.entitlement) { updateTrialBadge(); return; }
-    try {
-      const { subscribed } = await bridge.entitlement();
-      if (subscribed) localStorage.setItem(subscribedKey, "1");
-      else {
-        localStorage.removeItem(subscribedKey);
-        if (trialDaysLeft() <= 0) { location.replace("./paywall.html?locked=1"); return; }
-      }
-    } catch { /* keep the local state; the gate below still applies */ }
-    updateTrialBadge();
-  }
-  function enforceTrialGate() {
-    if (trialDaysLeft() <= 0 && !isSubscribedLocal()) {
-      location.replace("./paywall.html?locked=1");
-      return true;
-    }
-    return false;
-  }
-  if (!enforceTrialGate()) {
-    if (location.hash === "#subscribe") {
-      localStorage.setItem(onboardingKey, "1");
-      location.replace("./paywall.html");
-    } else if (window.Capacitor?.getPlatform() === "ios" && !localStorage.getItem(onboardingKey)) {
-      location.replace("./onboarding.html");
-    }
-  }
-  void refreshSubscriptionStatus();
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible" && !enforceTrialGate()) updateTrialBadge();
-  });
-  document.querySelector("#subscribe").addEventListener("click", () => location.assign("./paywall.html"));
   document.querySelector("#open-settings").addEventListener("click", () => {
     if (document.querySelector("#mic").getAttribute("aria-pressed") !== "true") settingsDialog.showModal();
   });
@@ -1496,7 +1419,7 @@
   const headerDateFormat = new Intl.DateTimeFormat(locale, { timeZone, month:"short", day:"numeric", weekday:"short" });
   const cardWeekdayFormat = new Intl.DateTimeFormat(locale, { timeZone, weekday:"short" });
   const weather = window.Capacitor?.getPlatform() === "ios" &&
-    localStorage.getItem(onboardingKey) && location.hash !== "#subscribe"
+    localStorage.getItem(onboardingKey)
     ? window.Capacitor.Plugins?.ShijiWeather
     : undefined;
   const weatherSetting = document.querySelector("#weather-setting");
@@ -3553,7 +3476,6 @@
   function refreshDeveloperDiagnostics() {
     void refreshAlarmAdditions();
     void refreshSpeechDiagnostics();
-    refreshSubscriptionTest();
   }
 
   document.querySelector("#developer-trigger").addEventListener("click", () => {
@@ -3567,26 +3489,6 @@
   });
   document.querySelector("#replay-onboarding").addEventListener("click", () => location.assign("./onboarding.html"));
   document.querySelector("#refresh-speech-diagnostics").addEventListener("click", refreshDeveloperDiagnostics);
-  function refreshSubscriptionTest() {
-    const status = document.querySelector("#subscription-test-status");
-    if (!status) return;
-    const start = Number(localStorage.getItem(trialStartKey)) || 0;
-    const started = start ? new Date(start).toLocaleString(locale) : "未开始";
-    status.textContent = "试用开始：" + started + "；剩余：" + Math.max(0, trialDaysLeft()) + " 天；本地订阅标记：" + (isSubscribedLocal() ? "已订阅" : "未订阅");
-  }
-  document.querySelector("#expire-trial-test").addEventListener("click", () => {
-    localStorage.setItem(trialStartKey, String(Date.now() - 8 * 86400000));
-    refreshSubscriptionTest();
-    updateTrialBadge();
-    if (!isSubscribedLocal()) location.replace("./paywall.html?locked=1");
-  });
-  document.querySelector("#reset-trial-test").addEventListener("click", () => {
-    localStorage.removeItem(trialStartKey);
-    localStorage.removeItem(subscribedKey);
-    trialStartMs();
-    refreshSubscriptionTest();
-    updateTrialBadge();
-  });
   let recognition;
   let nativeRecording = false;
   let nativeBusy = false;
