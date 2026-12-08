@@ -2998,6 +2998,728 @@
     return minutes > 0 ? { text:match[0], minutes } : null;
   }
 
+  // Localized schedule normalization: Spanish, French, German, Japanese and
+  // Portuguese each get an explicit rule set below (time markers, the
+  // conjunction that splits multi-time sentences, recurrence words, daypart
+  // words, alarm/framing words, spelled numerals). Each normalizer rewrites
+  // schedule phrases into the same Chinese canonical forms englishSchedule
+  // produces （每天/每周1/明天/下午3点/15:00/设置闹钟…), leaving the event
+  // words in the original language as the title. Only the best-matching
+  // language runs, and only when it out-scores English markers, so existing
+  // Chinese/English input is untouched.
+  function localizedSchedule(input, now) {
+    const currentDate = dateFormat.format(now);
+    const weekdayIndex = new Date(currentDate + "T12:00:00Z").getUTCDay();
+    const fold = value => value.toLowerCase().normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "").replaceAll("ß", "ss");
+    const pad = value => String(value).padStart(2, "0");
+    const clock = (hour, minute = 0) => ` ${pad(hour)}:${pad(minute)} `;
+    const hourPoint = hour => ` ${hour}点 `;
+    const daypartTime = (part, hour, minute = 0) =>
+      ` ${part}${hour}${minute ? ":" + pad(minute) : "点"} `;
+    const explicit = (month, day, year) => ` ${year ? year + "年" : ""}${month}月${day}日 `;
+    const dayOfMonth = day => {
+      const [year, month, today] = currentDate.split("-").map(Number);
+      const target = month - 1 + (day < today ? 1 : 0);
+      return ` ${year + Math.floor(target / 12)}年${target % 12 + 1}月${day}日 `;
+    };
+    const nextWeekday = target => // target 1..7 = Mon..Sun, next week's that day
+      ` ${shiftDate(currentDate, 7 - (weekdayIndex + 6) % 7 + (target % 7 + 6) % 7)} `;
+    const delay = minutes => {
+      const days = Math.floor(minutes / 1440);
+      const rest = Math.round((minutes - days * 1440) * 1000) / 1000;
+      return ` ${days ? days + "天" : ""}${rest ? rest + "分钟" : ""}以后 `;
+    };
+    const advance = minutes => ` 提前${minutes}分钟提醒 `;
+    // Spelled-number lookup: whole phrase first, then tens+unit compounds
+    // joined by y/e/et (treinta y cinco, vingt et une, vinte e três).
+    const num = (map, token) => {
+      if (!token) return undefined;
+      const text = fold(token.trim());
+      if (text in map) return map[text];
+      const parts = text.split(/\s+(?:y|e|et)\s+/);
+      if (parts.length === 2 && parts[0] in map && parts[1] in map) {
+        return map[parts[0]] + map[parts[1]];
+      }
+      return undefined;
+    };
+    const W = "[a-zà-ÿ]+";
+    const NUM = `(?:\\d{1,3}|${W}(?:\\s+(?:y|e|et)\\s+(?!(?:a|as|à|às|la|las|el|los|o|os)\\b)${W}|-${W}(?:-${W})?)?)`;
+    const amount = (map, token) => /^\d/.test(token) ? Number(token) : num(map, token);
+    // Multi-time conjunction -> " and " so draftTimeList splits and folds;
+    // same for weekly weekday lists （每周1 and 周3) for expandWeekdays.
+    const joinTimes = (text, joiner) => text
+      .replace(new RegExp(`(\\d{1,2}:\\d{2}|\\d{1,2}点)\\s*,?\\s*(?:${joiner})\\s*(?=(?:早上|上午|中午|下午|傍晚|晚上|夜里|凌晨)?\\d)`, "gi"), "$1 and ")
+      .replace(new RegExp(`(每周[1-7])\\s*,?\\s*(?:${joiner})\\s*(?=周[1-7])`, "gi"), "$1 and ");
+
+    // ---------------- Spanish (es-ES) ----------------
+    // Time markers: a la(s) H[:MM], a la(s) <spelled>, H de la mañana/tarde/
+    // noche, mediodía=12:00, medianoche=00:00, y media=:30, y cuarto=:15,
+    // menos cuarto/menos N. Multi-time conjunction: y. Weekdays lunes..domingo.
+    // Recurrence: todos los días/cada día/diariamente, cada lunes, cada
+    // semana/semanalmente, el N de cada mes, cada año/anualmente, cada N
+    // horas, dos veces al día. Dayparts: por la mañana/tarde/noche (today),
+    // por las mañanas/tardes/noches (daily). Alarm: alarma/despertador,
+    // despiértame. Framing stripped: recuérdame/recordarme, no olvides,
+    // por favor.
+    function spanishSchedule(input) {
+      const numbers = { cero:0, un:1, una:1, uno:1, dos:2, tres:3, cuatro:4, cinco:5,
+        seis:6, siete:7, ocho:8, nueve:9, diez:10, once:11, doce:12, trece:13,
+        catorce:14, quince:15, dieciseis:16, diecisiete:17, dieciocho:18,
+        diecinueve:19, veinte:20, veintiuno:21, veintiuna:21, veintidos:22,
+        veintitres:23, veinticuatro:24, veinticinco:25, veintiseis:26,
+        veintisiete:27, veintiocho:28, veintinueve:29, treinta:30, cuarenta:40,
+        cincuenta:50, sesenta:60, setenta:70, ochenta:80, noventa:90 };
+      const weekdays = { lunes:1, martes:2, miercoles:3, jueves:4, viernes:5, sabado:6, domingo:7 };
+      const months = { enero:1, febrero:2, marzo:3, abril:4, mayo:5, junio:6, julio:7,
+        agosto:8, septiembre:9, setiembre:9, octubre:10, noviembre:11, diciembre:12 };
+      const dayparts = { manana:"早上", tarde:"下午", noche:"晚上" };
+      const unitMinutes = { minuto:1, minutos:1, hora:60, horas:60, dia:1440, dias:1440, semana:10080, semanas:10080 };
+      let text = input
+        .replace(/\bpor favor\b/gi, " ")
+        .replace(/\b(?:recu[eé]rdame|recordarme|recuerdame)(?:\s+(?:de|que))?\b/gi, " ")
+        .replace(/\bno\s+(?:te\s+)?olvides\s+(?:de\s+)?/gi, " ")
+        .replace(/\bsin\s+(?:una\s+)?(?:alarma|despertador)\b/gi, " 不用闹钟 ")
+        .replace(/\b(?:pon|poner|configura|activa)\s+(?:una\s+|un\s+)?(?:alarma|despertador)\b/gi, " 设置闹钟 ")
+        .replace(/\bdespi[eé]rtame\b/gi, match => `${match} 设置闹钟 `)
+        .replace(/\b(?:alarma|despertador)\b/gi, " 设置闹钟 ")
+        .replace(new RegExp(`\\b(${NUM})\\s+(minutos?|horas?|d[ií]as?)\\s+antes\\b`, "gi"),
+          (match, value, unit) => { const n = amount(numbers, value);
+            return n === undefined ? match : advance(n * unitMinutes[fold(unit)]); })
+        .replace(/\bmedia\s+hora\s+antes\b/gi, advance(30))
+        .replace(/\b(?:dentro\s+de|en)\s+media\s+hora\b/gi, delay(30))
+        .replace(new RegExp(`\\b(?:dentro\\s+de|en)\\s+(${NUM})\\s+(minutos?|horas?|d[ií]as?|semanas?)\\b`, "gi"),
+          (match, value, unit) => { const n = amount(numbers, value);
+            return n === undefined ? match : delay(n * unitMinutes[fold(unit)]); })
+        .replace(/\b(?:una|dos|tres|\d+)\s+veces\s+al\s+d[ií]a\b/gi, " 每天 ")
+        .replace(/\buna\s+vez\s+al\s+d[ií]a\b/gi, " 每天 ")
+        .replace(new RegExp(`\\bcada\\s+(${NUM})\\s+(horas?|d[ií]as?|semanas?|meses|a[ñn]os?)\\b`, "gi"),
+          (match, value, unit) => { const n = amount(numbers, value);
+            const label = { hora:"小时", horas:"小时", dia:"天", dias:"天", semana:"周",
+              semanas:"周", meses:"月", ano:"年", anos:"年" }[fold(unit)];
+            return n >= 1 && n <= 999 ? ` 每${n}${label} ` : match; })
+        .replace(/\bcada\s+hora\b/gi, " 每小时 ")
+        .replace(new RegExp(`\\bcada\\s+(${W})\\b`, "gi"), (match, word) => {
+          const day = weekdays[fold(word)];
+          return day ? ` 每周${day} ` : match;
+        })
+        .replace(new RegExp(`\\btodos\\s+los\\s+(${W})\\b`, "gi"), (match, word) => {
+          const day = weekdays[fold(word)];
+          return day ? ` 每周${day} ` : match;
+        })
+        .replace(/\b(?:todos\s+los\s+d[ií]as|cada\s+d[ií]a|diariamente)\b/gi, " 每天 ")
+        .replace(/\bel\s+(\d{1,2})\s+de\s+cada\s+mes\b/gi, " 每月$1日 ")
+        .replace(/\b(?:cada\s+semana|semanalmente)\b/gi, " 每周 ")
+        .replace(/\b(?:cada\s+mes|mensualmente)\b/gi, " 每月 ")
+        .replace(/\b(?:cada\s+a[ñn]o|anualmente)\b/gi, " 每年 ")
+        .replace(new RegExp(`\\bcada\\s+(\\d{1,2})\\s+de\\s+(${W})(?:\\s+de\\s+(\\d{4}))?\\b`, "gi"),
+          (match, day, month, year) => months[fold(month)]
+            ? ` 每年${explicit(months[fold(month)], day, year).trim()} ` : match)
+        .replace(new RegExp(`\\b(?:el\\s+)?(\\d{1,2})\\s+de\\s+(${W})(?:\\s+de\\s+(\\d{4}))?\\b`, "gi"),
+          (match, day, month, year) => months[fold(month)]
+            ? explicit(months[fold(month)], day, year) : match)
+        .replace(/\bel\s+d[ií]a\s+(\d{1,2})\b/gi, (_, day) => dayOfMonth(Number(day)))
+        .replace(new RegExp(`\\b(?:el\\s+)?(${W})\\s+que\\s+viene\\b`, "gi"), (match, word) =>
+          weekdays[fold(word)] ? nextWeekday(weekdays[fold(word)]) : match)
+        .replace(new RegExp(`\\b(?:pr[oó]ximo|proximo|siguiente)\\s+(${W})\\b`, "gi"), (match, word) =>
+          weekdays[fold(word)] ? nextWeekday(weekdays[fold(word)]) : match)
+        .replace(/\b(?:la\s+semana\s+que\s+viene|la\s+pr[oó]xima\s+semana)\b/gi,
+          ` ${firstRepeatDate(currentDate, "week", 1)} `)
+        .replace(/\b(?:el\s+mes\s+que\s+viene|el\s+pr[oó]ximo\s+mes)\b/gi,
+          ` ${firstRepeatDate(currentDate, "month", 1)} `)
+        .replace(/\b(?:el\s+a[ñn]o\s+que\s+viene|el\s+pr[oó]ximo\s+a[ñn]o)\b/gi,
+          ` ${firstRepeatDate(currentDate, "year", 1)} `)
+        .replace(new RegExp(`\\b(?:este|esta|el|la)\\s+(${W})\\b`, "gi"), (match, word) =>
+          weekdays[fold(word)] ? ` 周${weekdays[fold(word)]} ` : match)
+        .replace(new RegExp(`\\b(${W})\\b`, "gi"), (match, word) =>
+          weekdays[fold(word)] ? ` 周${weekdays[fold(word)]} ` : match)
+        .replace(/\bpasado\s+ma[ñn]ana\b/gi, " 后天 ")
+        .replace(/\bma[ñn]ana\s+por\s+la\s+(ma[ñn]ana|tarde|noche)\b/gi,
+          (_, part) => ` 明天${dayparts[fold(part)]} `)
+        .replace(/\besta\s+(ma[ñn]ana|tarde|noche)\b/gi,
+          (_, part) => ` 今天${dayparts[fold(part)]} `)
+        .replace(/\bpor\s+las\s+(ma[ñn]anas|tardes|noches)\b/gi,
+          (_, part) => ` 每天${dayparts[fold(part).slice(0, -1)]} `)
+        .replace(/\bpor\s+la\s+(ma[ñn]ana|tarde|noche)\b/gi,
+          (_, part) => ` 今天${dayparts[fold(part)]} `)
+        .replace(/(?<!\bla\s)\bma[ñn]ana\b/gi, " 明天 ")
+        .replace(/\bhoy\b/gi, " 今天 ")
+        .replace(/\b(?:al\s+)?mediod[ií]a\b/gi, clock(12))
+        .replace(/\b(?:a\s+)?medianoche\b/gi, clock(0))
+        .replace(new RegExp(`\\ba\\s+las?\\s+(${NUM})\\s+y\\s+media\\b`, "gi"), (match, value) => {
+          const hour = amount(numbers, value);
+          return hour === undefined ? match : clock(hour % 24, 30);
+        })
+        .replace(new RegExp(`\\ba\\s+las?\\s+(${NUM})\\s+y\\s+cuarto\\b`, "gi"), (match, value) => {
+          const hour = amount(numbers, value);
+          return hour === undefined ? match : clock(hour % 24, 15);
+        })
+        .replace(new RegExp(`\\ba\\s+las?\\s+(${NUM})\\s+menos\\s+(cuarto|${NUM})\\b`, "gi"),
+          (match, value, rest) => {
+            const hour = amount(numbers, value);
+            const minute = fold(rest) === "cuarto" ? 15 : amount(numbers, rest);
+            return hour === undefined || minute === undefined ? match
+              : clock((hour + 23) % 24, 60 - minute);
+          })
+        .replace(new RegExp(`\\ba\\s+las?\\s+(${NUM})\\s+de\\s+la\\s+(ma[ñn]ana|tarde|noche)\\b`, "gi"),
+          (match, value, part) => {
+            const hour = amount(numbers, value);
+            return hour === undefined ? match : daypartTime(dayparts[fold(part)], hour);
+          })
+        .replace(new RegExp(`\\b(${NUM})\\s+de\\s+la\\s+(ma[ñn]ana|tarde|noche)\\b`, "gi"),
+          (match, value, part) => {
+            const hour = amount(numbers, value);
+            return hour === undefined || hour > 12 ? match
+              : daypartTime(dayparts[fold(part)], hour);
+          })
+        .replace(new RegExp(`\\ba\\s+las?\\s+(${NUM})\\s+y\\s+(?!(?:a|las|la|el)\\b)(${NUM})\\b`, "gi"), (match, value, rest) => {
+          const hour = amount(numbers, value);
+          const minute = amount(numbers, rest);
+          return hour === undefined || minute === undefined || minute > 59 ? match
+            : clock(hour % 24, minute);
+        })
+        .replace(/\ba\s+las?\s+(\d{1,2}):([0-5]\d)\b/gi, (_, hour, minute) => clock(Number(hour), Number(minute)))
+        .replace(new RegExp(`\\ba\\s+las?\\s+(${NUM})\\b`, "gi"), (match, value) => {
+          const hour = amount(numbers, value);
+          return hour === undefined || hour > 23 ? match : hourPoint(hour);
+        });
+      return joinTimes(text, "y");
+    }
+
+    // ---------------- French (fr-FR) ----------------
+    // Time markers: à Hh[MM], à <spelled> heures [minutes], Hh du matin /
+    // de l'après-midi / du soir, midi=12:00, minuit=00:00, et demie=:30,
+    // et quart=:15, moins le quart/moins N. Multi-time conjunction: et.
+    // Weekdays lundi..dimanche. Recurrence: tous les jours/chaque jour/
+    // quotidiennement, chaque lundi, chaque semaine, le N de chaque mois,
+    // chaque année, toutes les N heures, deux fois par jour. Dayparts:
+    // ce matin/cet après-midi/ce soir (today), le matin/l'après-midi/le
+    // soir and tous les matins… (daily). Alarm: alarme/réveil, réveille-moi.
+    // Framing stripped: rappelle-moi, n'oublie pas, s'il te/vous plaît.
+    function frenchSchedule(input) {
+      const numbers = { zero:0, un:1, une:1, deux:2, trois:3, quatre:4, cinq:5,
+        six:6, sept:7, huit:8, neuf:9, dix:10, onze:11, douze:12, treize:13,
+        quatorze:14, quinze:15, seize:16, "dix-sept":17, "dix-huit":18,
+        "dix-neuf":19, vingt:20, "vingt et un":21, "vingt et une":21,
+        "vingt-deux":22, "vingt-trois":23, trente:30, quarante:40,
+        cinquante:50, soixante:60 };
+      const weekdays = { lundi:1, mardi:2, mercredi:3, jeudi:4, vendredi:5, samedi:6, dimanche:7 };
+      const months = { janvier:1, fevrier:2, mars:3, avril:4, mai:5, juin:6, juillet:7,
+        aout:8, septembre:9, octobre:10, novembre:11, decembre:12 };
+      const unitMinutes = { minute:1, minutes:1, heure:60, heures:60, jour:1440, jours:1440, semaine:10080, semaines:10080 };
+      const daypartOf = part => /matin/.test(fold(part)) ? "早上"
+        : /soir/.test(fold(part)) ? "晚上" : "下午";
+      let text = input
+        .replace(/\bs['’]il\s+(?:te|vous)\s+pla[iî]t\b/gi, " ")
+        .replace(/\brappelle-moi\s+(?:de\s+|d['’]|que\s+)?/gi, " ")
+        .replace(/\bn['’]oublie\s+pas\s+(?:de\s+|d['’])?/gi, " ")
+        .replace(/\bsans\s+(?:une\s+)?(?:alarme|r[eé]veil)\b/gi, " 不用闹钟 ")
+        .replace(/\b(?:mets|mettre|r[eè]gle|active)\s+(?:une\s+|un\s+)?(?:alarme|r[eé]veil)\b/gi, " 设置闹钟 ")
+        .replace(/\br[eé]veille-moi\b/gi, match => `${match} 设置闹钟 `)
+        .replace(/\b(?:alarme|r[eé]veil)\b/gi, " 设置闹钟 ")
+        .replace(new RegExp(`\\b(${NUM})\\s+(minutes?|heures?|jours?)\\s+(?:avant|à\\s+l['’]avance)\\b`, "gi"),
+          (match, value, unit) => { const n = amount(numbers, value);
+            return n === undefined ? match : advance(n * unitMinutes[fold(unit)]); })
+        .replace(/\bune\s+demi-heure\s+avant\b/gi, advance(30))
+        .replace(/\bdans\s+une\s+demi-heure\s+(?:de\s+|d['’])?/gi, delay(30))
+        .replace(new RegExp(`\\bdans\\s+(${NUM})\\s+(minutes?|heures?|jours?|semaines?)\\s+(?:de\\s+|d['’])?`, "gi"),
+          (match, value, unit) => { const n = amount(numbers, value);
+            return n === undefined ? match : delay(n * unitMinutes[fold(unit)]); })
+        .replace(/\b(?:une|deux|trois|\d+)\s+fois\s+par\s+jour\b/gi, " 每天 ")
+        .replace(new RegExp(`\\btoutes\\s+les\\s+(${NUM})\\s+(heures?|jours?|semaines?|mois|ans?)\\b`, "gi"),
+          (match, value, unit) => { const n = amount(numbers, value);
+            const label = { heure:"小时", heures:"小时", jour:"天", jours:"天",
+              semaine:"周", semaines:"周", mois:"月", an:"年", ans:"年" }[fold(unit)];
+            return n >= 1 && n <= 999 ? ` 每${n}${label} ` : match; })
+        .replace(/\btoutes\s+les\s+heures\b/gi, " 每小时 ")
+        .replace(new RegExp(`\\bchaque\\s+(${W})\\b`, "gi"), (match, word) => {
+          const day = weekdays[fold(word)];
+          return day ? ` 每周${day} ` : match;
+        })
+        .replace(new RegExp(`\\btous\\s+les\\s+(${W})s\\b`, "gi"), (match, word) => {
+          const day = weekdays[fold(word)];
+          return day ? ` 每周${day} ` : match;
+        })
+        .replace(/\b(?:tous\s+les\s+jours|chaque\s+jour|quotidiennement)\b/gi, " 每天 ")
+        .replace(/\ble\s+(\d{1,2})(?:er)?\s+de\s+chaque\s+mois\b/gi, " 每月$1日 ")
+        .replace(/\b(?:chaque\s+semaine|toutes\s+les\s+semaines)\b/gi, " 每周 ")
+        .replace(/\bchaque\s+mois\b/gi, " 每月 ")
+        .replace(/\bchaque\s+ann[eé]e\b/gi, " 每年 ")
+        .replace(new RegExp(`\\bchaque\\s+(\\d{1,2})(?:er)?\\s+(${W})(?:\\s+(\\d{4}))?\\b`, "gi"),
+          (match, day, month, year) => months[fold(month)]
+            ? ` 每年${explicit(months[fold(month)], day, year).trim()} ` : match)
+        .replace(new RegExp(`\\b(?:le\\s+)?(\\d{1,2})(?:er)?\\s+(${W})(?:\\s+(\\d{4}))?\\b`, "gi"),
+          (match, day, month, year) => months[fold(month)]
+            ? explicit(months[fold(month)], day, year) : match)
+        .replace(/\ble\s+(\d{1,2})(?:er)?\b/gi, (_, day) => dayOfMonth(Number(day)))
+        .replace(new RegExp(`\\b(${W})\\s+prochain\\b`, "gi"), (match, word) =>
+          weekdays[fold(word)] ? nextWeekday(weekdays[fold(word)]) : match)
+        .replace(/\bla\s+semaine\s+prochaine\b/gi, ` ${firstRepeatDate(currentDate, "week", 1)} `)
+        .replace(/\ble\s+mois\s+prochain\b/gi, ` ${firstRepeatDate(currentDate, "month", 1)} `)
+        .replace(/\bl['’]ann[eé]e\s+prochaine\b/gi, ` ${firstRepeatDate(currentDate, "year", 1)} `)
+        .replace(new RegExp(`\\b(?:ce|cet|le)\\s+(${W})\\b`, "gi"), (match, word) =>
+          weekdays[fold(word)] ? ` 周${weekdays[fold(word)]} ` : match)
+        .replace(new RegExp(`\\b(${W})\\b`, "gi"), (match, word) =>
+          weekdays[fold(word)] ? ` 周${weekdays[fold(word)]} ` : match)
+        .replace(/\bapr[eè]s-demain\b/gi, " 后天 ")
+        .replace(/\bdemain\s+(matin|apr[eè]s-midi|soir)\b/gi,
+          (_, part) => ` 明天${daypartOf(part)} `)
+        .replace(/\b(?:ce\s+matin|cet\s+apr[eè]s-midi|ce\s+soir)\b/gi,
+          match => ` 今天${daypartOf(match)} `)
+        .replace(/\bdemain\b/gi, " 明天 ")
+        .replace(/\baujourd['’]hui\b/gi, " 今天 ")
+        .replace(/\btous\s+les\s+(matins|apr[eè]s-midis|soirs)\b/gi,
+          (_, part) => ` 每天${daypartOf(part)} `)
+        .replace(/(?<!de\s)(?:le\s+matin|l['’]apr[eè]s-midi|le\s+soir)\b/gi,
+          match => ` 每天${daypartOf(match)} `)
+        .replace(/(?:(?<![a-zà-ÿ])à\s+)?(?<![a-zà-ÿ-])midi\b/gi, clock(12))
+        .replace(/(?:(?<![a-zà-ÿ])à\s+)?(?<![a-zà-ÿ-])minuit\b/gi, clock(0))
+        .replace(new RegExp(`(?:(?<![a-zà-ÿ])à\\s+)?(${NUM})\\s+heures?\\s+et\\s+demie\\b`, "gi"), (match, value) => {
+          const hour = amount(numbers, value);
+          return hour === undefined ? match : clock(hour % 24, 30);
+        })
+        .replace(new RegExp(`(?:(?<![a-zà-ÿ])à\\s+)?(${NUM})\\s+heures?\\s+et\\s+quart\\b`, "gi"), (match, value) => {
+          const hour = amount(numbers, value);
+          return hour === undefined ? match : clock(hour % 24, 15);
+        })
+        .replace(new RegExp(`(?:(?<![a-zà-ÿ])à\\s+)?(${NUM})\\s+heures?\\s+moins\\s+(?:le\\s+quart|(${NUM}))\\b`, "gi"),
+          (match, value, rest) => {
+            const hour = amount(numbers, value);
+            const minute = rest ? amount(numbers, rest) : 15;
+            return hour === undefined || minute === undefined ? match
+              : clock((hour + 23) % 24, 60 - minute);
+          })
+        .replace(new RegExp(`(?:(?<![a-zà-ÿ])à\\s+)?(${NUM})\\s+heures?\\s+(?:du\\s+matin|de\\s+l['’]apr[eè]s-midi|du\\s+soir)\\b`, "gi"),
+          (match, value) => {
+            const hour = amount(numbers, value);
+            return hour === undefined ? match
+              : daypartTime(daypartOf(match), hour);
+          })
+        .replace(/(?:(?<![a-zà-ÿ])à\s+)?(\d{1,2})h([0-5]\d)?\s+(?:du\s+matin|de\s+l['’]apr[eè]s-midi|du\s+soir)\b/gi,
+          (match, hour, minute) => daypartTime(daypartOf(match), Number(hour), Number(minute || 0)))
+        .replace(new RegExp(`(?:(?<![a-zà-ÿ])à\\s+)?(${NUM})\\s+heures?\\s+(${NUM})\\b`, "gi"), (match, value, rest) => {
+          const hour = amount(numbers, value);
+          const minute = amount(numbers, rest);
+          return hour === undefined || minute === undefined || minute > 59 ? match
+            : clock(hour % 24, minute);
+        })
+        .replace(new RegExp(`(?:(?<![a-zà-ÿ])à\\s+)?(${NUM})\\s+heures?\\b`, "gi"), (match, value) => {
+          const hour = amount(numbers, value);
+          return hour === undefined || hour > 23 ? match : hourPoint(hour);
+        })
+        .replace(/(?:(?<![a-zà-ÿ])à\s+)?(\d{1,2})h([0-5]\d)?\b/gi,
+          (_, hour, minute) => clock(Number(hour), Number(minute || 0)))
+        .replace(/(?<![a-zà-ÿ])à\s+(\d{1,2}):([0-5]\d)\b/gi, (_, hour, minute) => clock(Number(hour), Number(minute)))
+        .replace(new RegExp(`\\bà\\s+(${NUM})\\b`, "gi"), (match, value) => {
+          const hour = amount(numbers, value);
+          return hour === undefined || hour > 23 ? match : hourPoint(hour);
+        });
+      return joinTimes(text, "et");
+    }
+
+    // ---------------- German (de-DE) ----------------
+    // Time markers: um H Uhr, um H:MM Uhr, um <spelled> Uhr, H Uhr morgens/
+    // nachmittags/abends/nachts, Mittag=12:00, Mitternacht=00:00, halb H =
+    // (H-1):30, Viertel nach/vor H. Multi-time conjunction: und (also the
+    // shared-Uhr form "um 12 und 17 Uhr"). Weekdays Montag..Sonntag.
+    // Recurrence: jeden Tag/täglich, jeden Montag, jede Woche/wöchentlich,
+    // am N. jeden Monats, jedes Jahr/jährlich, alle N Stunden, zweimal am
+    // Tag. Dayparts: heute Morgen/Nachmittag/Abend (today), morgens/
+    // nachmittags/abends/nachts before a time (daily). Alarm: Wecker/Alarm,
+    // weck mich. Framing stripped: erinnere mich, vergiss nicht, bitte.
+    function germanSchedule(input) {
+      const numbers = { null:0, ein:1, eins:1, eine:1, einen:1, zwei:2, drei:3,
+        vier:4, funf:5, sechs:6, sieben:7, acht:8, neun:9, zehn:10, elf:11,
+        zwolf:12, dreizehn:13, vierzehn:14, funfzehn:15, sechzehn:16,
+        siebzehn:17, achtzehn:18, neunzehn:19, zwanzig:20, einundzwanzig:21,
+        zweiundzwanzig:22, dreiundzwanzig:23, dreissig:30, vierzig:40,
+        funfzig:50, sechzig:60 };
+      const weekdays = { montag:1, dienstag:2, mittwoch:3, donnerstag:4,
+        freitag:5, samstag:6, sonnabend:6, sonntag:7 };
+      const months = { januar:1, februar:2, marz:3, april:4, mai:5, juni:6,
+        juli:7, august:8, september:9, oktober:10, november:11, dezember:12 };
+      const unitMinutes = { minute:1, minuten:1, stunde:60, stunden:60,
+        tag:1440, tage:1440, tagen:1440, woche:10080, wochen:10080 };
+      const daypartOf = part => /morgen/.test(fold(part)) ? "早上"
+        : /nachmittag/.test(fold(part)) ? "下午"
+        : /nacht/.test(fold(part)) ? "夜里" : "晚上";
+      let text = input
+        .replace(/\berinnere\s+mich\s*[,，]?\s*(?:daran,?\s*)?(?:zu\s+|an\s+)?/gi, " ")
+        .replace(/\bvergiss\s+nicht\s*[,，]?\s*(?:zu\s+)?/gi, " ")
+        .replace(/\bohne\s+(?:einen\s+)?(?:wecker|alarm)\b/gi, " 不用闹钟 ")
+        .replace(/\b(?:stell|stelle|stellen)\s+(?:einen\s+|den\s+)?(?:wecker|alarm)(?:\s+(?:auf|für))?\b/gi, " 设置闹钟 ")
+        .replace(/\bweck\s+mich\b/gi, match => `${match} 设置闹钟 `)
+        .replace(/\b(?:wecker|alarm)\b/gi, " 设置闹钟 ")
+        .replace(new RegExp(`\\b(${NUM})\\s+(minuten?|stunden?|tage?n?)\\s+(?:vorher|fruher|früher|im\\s+voraus)\\b`, "gi"),
+          (match, value, unit) => { const n = amount(numbers, value);
+            return n === undefined ? match : advance(n * unitMinutes[fold(unit)]); })
+        .replace(/\beine\s+halbe\s+stunde\s+(?:vorher|früher)\b/gi, advance(30))
+        .replace(/\bin\s+einer\s+halben\s+stunde\b/gi, delay(30))
+        .replace(new RegExp(`\\bin\\s+(${NUM})\\s+(minuten?|stunden?|tage?n?|wochen?)\\b`, "gi"),
+          (match, value, unit) => { const n = amount(numbers, value);
+            return n === undefined ? match : delay(n * unitMinutes[fold(unit)]); })
+        .replace(/\b(?:einmal|zweimal|dreimal|\d+\s*mal)\s+(?:am\s+tag|t[aä]glich)\b/gi, " 每天 ")
+        .replace(new RegExp(`\\balle\\s+(${NUM})\\s+(stunden?|tage?n?|wochen?|monate?n?|jahre?n?)\\b`, "gi"),
+          (match, value, unit) => { const n = amount(numbers, value);
+            const label = { stunde:"小时", stunden:"小时", tag:"天", tage:"天", tagen:"天",
+              woche:"周", wochen:"周", monat:"月", monate:"月", monaten:"月",
+              jahr:"年", jahre:"年", jahren:"年" }[fold(unit)];
+            return n >= 1 && n <= 999 ? ` 每${n}${label} ` : match; })
+        .replace(/\b(?:jede\s+stunde|st[uü]ndlich)\b/gi, " 每小时 ")
+        .replace(new RegExp(`\\bjede[nmrs]?\\s+(${W})\\b`, "gi"), (match, word) => {
+          const day = weekdays[fold(word)];
+          return day ? ` 每周${day} ` : match;
+        })
+        .replace(/\b(?:jeden\s+tag|t[aä]glich)\b/gi, " 每天 ")
+        .replace(/\b(?:jede\s+woche|w[oö]chentlich)\b/gi, " 每周 ")
+        .replace(/\b(?:jeden\s+monat|monatlich)\b/gi, " 每月 ")
+        .replace(/\b(?:jedes\s+jahr|j[aä]hrlich)\b/gi, " 每年 ")
+        .replace(new RegExp(`\\bjeden\\s+(\\d{1,2})\\.\\s+(${W})(?:\\s+(\\d{4}))?\\b`, "gi"),
+          (match, day, month, year) => months[fold(month)]
+            ? ` 每年${explicit(months[fold(month)], day, year).trim()} ` : match)
+        .replace(/\bam\s+(\d{1,2})\.\s+jeden\s+monats\b/gi, " 每月$1日 ")
+        .replace(/\bjeden\s+(\d{1,2})\.\s+(?:im\s+monat)?\b/gi, " 每月$1日 ")
+        .replace(new RegExp(`\\b(?:am\\s+)?(\\d{1,2})\\.\\s*(${W})(?:\\s+(\\d{4}))?\\b`, "gi"),
+          (match, day, month, year) => months[fold(month)]
+            ? explicit(months[fold(month)], day, year) : match)
+        .replace(/\bam\s+(\d{1,2})\.(?!\d)/gi, (_, day) => dayOfMonth(Number(day)))
+        .replace(new RegExp(`\\b(?:n[aä]chsten|nachsten)\\s+(${W})\\b`, "gi"), (match, word) =>
+          weekdays[fold(word)] ? nextWeekday(weekdays[fold(word)]) : match)
+        .replace(/\bn[aä]chste\s+woche\b/gi, ` ${firstRepeatDate(currentDate, "week", 1)} `)
+        .replace(/\bn[aä]chsten\s+monat\b/gi, ` ${firstRepeatDate(currentDate, "month", 1)} `)
+        .replace(/\bn[aä]chstes\s+jahr\b/gi, ` ${firstRepeatDate(currentDate, "year", 1)} `)
+        .replace(new RegExp(`\\b(?:am|diesen|diesem)\\s+(${W})\\b`, "gi"), (match, word) =>
+          weekdays[fold(word)] ? ` 周${weekdays[fold(word)]} ` : match)
+        .replace(new RegExp(`\\b(${W})\\b`, "gi"), (match, word) =>
+          weekdays[fold(word)] ? ` 周${weekdays[fold(word)]} ` : match)
+        .replace(/(?<![a-zà-ÿ])[uü]bermorgen\b/gi, " 后天 ")
+        .replace(/\bmorgen\s+(fr[uü]h|nachmittag|abend|nacht)\b/gi,
+          (_, part) => ` 明天${daypartOf(part === "früh" || part === "fruh" ? "morgen" : part)} `)
+        .replace(/\bheute\s+(morgen|nachmittag|abend|nacht)\b/gi,
+          (_, part) => ` 今天${daypartOf(part)} `)
+        .replace(/\bmorgen\b/gi, " 明天 ")
+        .replace(/\bheute\b/gi, " 今天 ")
+        .replace(/\b(?:um\s+)?mitternacht\b/gi, clock(0))
+        .replace(/\b(?:um\s+)?mittag\b/gi, clock(12))
+        .replace(new RegExp(`\\bhalb\\s+(${NUM})\\b`, "gi"), (match, value) => {
+          const hour = amount(numbers, value);
+          return hour === undefined ? match : clock((hour + 23) % 24, 30);
+        })
+        .replace(new RegExp(`\\bviertel\\s+nach\\s+(${NUM})\\b`, "gi"), (match, value) => {
+          const hour = amount(numbers, value);
+          return hour === undefined ? match : clock(hour % 24, 15);
+        })
+        .replace(new RegExp(`\\bviertel\\s+vor\\s+(${NUM})\\b`, "gi"), (match, value) => {
+          const hour = amount(numbers, value);
+          return hour === undefined ? match : clock((hour + 23) % 24, 45);
+        })
+        .replace(new RegExp(`\\b(?:um\\s+)?(${NUM})\\s+und\\s+(${NUM})\\s+uhr\\b`, "gi"),
+          (match, first, second) => {
+            const a = amount(numbers, first), b = amount(numbers, second);
+            return a === undefined || b === undefined ? match
+              : ` ${a}点 and ${b}点 `;
+          })
+        .replace(/\b(morgens|nachmittags|abends|nachts)\s+um\s+(\d{1,2})(?::([0-5]\d))?\s*(?:uhr)?\b/gi,
+          (_, part, hour, minute) => ` 每天${daypartTime(daypartOf(part), Number(hour), Number(minute || 0)).trim()} `)
+        .replace(new RegExp(`\\b(?:um\\s+)?(${NUM})\\s+uhr\\s+(morgens|nachmittags|abends|nachts)\\b`, "gi"),
+          (match, value, part) => {
+            const hour = amount(numbers, value);
+            return hour === undefined ? match : daypartTime(daypartOf(part), hour);
+          })
+        .replace(/\b(?:um\s+)?(\d{1,2})(?::([0-5]\d))?\s+uhr\s+(morgens|nachmittags|abends|nachts)\b/gi,
+          (_, hour, minute, part) => daypartTime(daypartOf(part), Number(hour), Number(minute || 0)))
+        .replace(/\bum\s+(\d{1,2}):([0-5]\d)(?:\s+uhr)?\b/gi,
+          (_, hour, minute) => clock(Number(hour), Number(minute)))
+        .replace(new RegExp(`\\b(?:um\\s+)?(${NUM})\\s+uhr\\s+(${NUM})\\b`, "gi"), (match, value, rest) => {
+          const hour = amount(numbers, value);
+          const minute = amount(numbers, rest);
+          return hour === undefined || minute === undefined || minute > 59 ? match
+            : clock(hour % 24, minute);
+        })
+        .replace(new RegExp(`\\b(?:um\\s+)?(${NUM})\\s+uhr\\b`, "gi"), (match, value) => {
+          const hour = amount(numbers, value);
+          return hour === undefined || hour > 23 ? match : hourPoint(hour);
+        })
+        .replace(/\bum\s+(\d{1,2})(?![\d:])\b/gi, (_, hour) => hourPoint(Number(hour)))
+        .replace(/\bbitte\b/gi, " ");
+      if (/erinnere\s+mich/i.test(input)) text = text.replace(/\s+an\s+(?=(?:meine|mein|die|das|den)\b)/i, " ");
+      return joinTimes(text, "und");
+    }
+
+    // ---------------- Japanese (ja-JP) ----------------
+    // Time markers: H時 / H時M分 / H時半 (digits or kanji numerals 一..二十三),
+    // 午前/午後/朝/夕方/夜 + H時， 正午=12:00, 真夜中=00:00. Multi-time
+    // conjunction: と. Weekdays 月曜日..日曜日 (also 月曜…). Recurrence:
+    // 毎日/毎朝/毎晩, 毎週X曜日, 毎月N日, 毎年, N時間ごと, 1日N回. Dayparts:
+    // 今朝/今夜 (today), 明日の朝/夜 (tomorrow), bare 朝/夕方/夜 (today).
+    // Alarm: アラーム/目覚まし, 起こして. Framing stripped: リマインドして,
+    // 思い出させて, 忘れないで, ください.
+    function japaneseSchedule(input) {
+      const kanji = "[零〇一二三四五六七八九十]{1,3}";
+      const numeral = `(?:\\d{1,3}|${kanji})`;
+      const value = token => /^\d/.test(token) ? Number(token) : spokenNumber(token);
+      const weekdays = { "月":1, "火":2, "水":3, "木":4, "金":5, "土":6, "日":7 };
+      let text = input
+        .replace(/リマインドして(?:ください)?/g, " ")
+        .replace(/思い出させて(?:ください)?/g, " ")
+        .replace(/(?:を)?忘れないで(?:ください)?/g, " ")
+        .replace(/アラーム(?:は)?なし/g, " 不用闹钟 ")
+        .replace(/(?:アラーム|目覚まし(?:時計)?)を(?:かけて|セットして|設定して)/g, " 设置闹钟 ")
+        .replace(/起こして/g, match => `${match} 设置闹钟 `)
+        .replace(/アラーム|目覚まし(?:時計)?/g, " 设置闹钟 ")
+        .replace(new RegExp(`(${numeral})(分|時間)前(?:に)?`, "g"), (match, amount, unit) => {
+          const n = value(amount);
+          return Number.isFinite(n) ? advance(n * (unit === "時間" ? 60 : 1)) : match;
+        })
+        .replace(/半時間後(?:に)?/g, delay(30))
+        .replace(new RegExp(`(${numeral})(分|時間|日)後(?:に)?`, "g"), (match, amount, unit) => {
+          const n = value(amount);
+          return Number.isFinite(n)
+            ? delay(n * ({ 分:1, 時間:60, 日:1440 })[unit]) : match;
+        })
+        .replace(new RegExp(`1日(${numeral})回`, "g"), " 每天 ")
+        .replace(new RegExp(`(${numeral})時間ごと(?:に)?`, "g"), (match, amount) => {
+          const n = value(amount);
+          return n >= 1 && n <= 999 ? ` 每${n}小时 ` : match;
+        })
+        .replace(new RegExp(`(${numeral})日ごと(?:に)?`, "g"), (match, amount) => {
+          const n = value(amount);
+          return n >= 1 && n <= 999 ? ` 每${n}天 ` : match;
+        })
+        .replace(/毎時/g, " 每小时 ")
+        .replace(/毎週([月火水木金土日])曜(?:日)?/g, (_, day) => ` 每周${weekdays[day]} `)
+        .replace(/毎朝/g, " 每天早上 ")
+        .replace(/毎晩/g, " 每天晚上 ")
+        .replace(/毎日/g, " 每天 ")
+        .replace(/毎週/g, " 每周 ")
+        .replace(/毎月(\d{1,2})日/g, " 每月$1日 ")
+        .replace(/毎月/g, " 每月 ")
+        .replace(/毎年/g, " 每年 ")
+        .replace(/来週の([月火水木金土日])曜(?:日)?/g, (_, day) => nextWeekday(weekdays[day]))
+        .replace(/今週の([月火水木金土日])曜(?:日)?/g, (_, day) => ` 周${weekdays[day]} `)
+        .replace(/再来週/g, ` ${shiftDate(currentDate, 14)} `)
+        .replace(/来週/g, ` ${firstRepeatDate(currentDate, "week", 1)} `)
+        .replace(/来月(\d{1,2})日/g, (_, day) => {
+          const [year, month] = currentDate.split("-").map(Number);
+          const target = month; // zero-based next month
+          return explicit(target % 12 + 1, day, year + Math.floor(target / 12));
+        })
+        .replace(/来月/g, ` ${firstRepeatDate(currentDate, "month", 1)} `)
+        .replace(/来年/g, ` ${firstRepeatDate(currentDate, "year", 1)} `)
+        .replace(/([月火水木金土日])曜日/g, (_, day) => ` 周${weekdays[day]} `)
+        .replace(/明後日/g, " 后天 ")
+        .replace(/明日の(朝|午前|午後|夕方|夜|晩)/g,
+          (_, part) => ` 明天${{ 朝:"早上", 午前:"上午", 午後:"下午", 夕方:"傍晚", 夜:"晚上", 晩:"晚上" }[part]} `)
+        .replace(/今夜/g, " 今天晚上 ")
+        .replace(/今朝/g, " 今天早上 ")
+        .replace(/今日/g, " 今天 ")
+        .replace(/明日/g, " 明天 ")
+        .replace(/正午/g, clock(12))
+        .replace(/真夜中/g, clock(0))
+        .replace(new RegExp(`(午前|午後|朝|夕方|夜)(${numeral})時(?:半|(${numeral})分)?`, "g"),
+          (match, part, hourToken, minuteToken) => {
+            const hour = value(hourToken);
+            const minute = match.includes("時半") ? 30
+              : minuteToken ? value(minuteToken) : 0;
+            const label = { 午前:"上午", 午後:"下午", 朝:"早上", 夕方:"傍晚", 夜:"晚上" }[part];
+            return Number.isFinite(hour) && Number.isFinite(minute)
+              ? daypartTime(label, hour, minute) : match;
+          })
+        .replace(new RegExp(`(${numeral})時半`, "g"), (match, hourToken) => {
+          const hour = value(hourToken);
+          return Number.isFinite(hour) ? clock(hour % 24, 30) : match;
+        })
+        .replace(new RegExp(`(${numeral})時(${numeral})分`, "g"), (match, hourToken, minuteToken) => {
+          const hour = value(hourToken), minute = value(minuteToken);
+          return Number.isFinite(hour) && Number.isFinite(minute)
+            ? clock(hour % 24, minute) : match;
+        })
+        .replace(new RegExp(`(${numeral})時`, "g"), (match, hourToken) => {
+          const hour = value(hourToken);
+          return Number.isFinite(hour) && hour <= 23 ? hourPoint(hour) : match;
+        })
+        .replace(/(\d{1,2})日(?![後前])/g, (match, day, offset, whole) =>
+          /\d月\s*$/.test(whole.slice(0, offset)) || /毎月\s*$/.test(whole.slice(0, offset))
+            ? match : dayOfMonth(Number(day)))
+        .replace(/(朝|夕方|夜)(?:に)?(?=[\s、,]|$)/g,
+          (_, part) => ` 今天${{ 朝:"早上", 夕方:"傍晚", 夜:"晚上" }[part]} `)
+        .replace(/(\d{1,2}:\d{2}|\d{1,2}点|月\d{1,2}日|今天|明天|后天|小时|每天|每周|每月)\s*に/g, "$1 ")
+        .replace(/ください/g, " ")
+        .replace(/お願いします/g, " ")
+        .replace(/のを(?=[\s、,。]|$)/g, " ");
+      if (/忘れないで|リマインドして/.test(input)) {
+        text = text.replace(/の(?=[\s、,。]|$)/g, " ");
+      }
+      return joinTimes(text, "と");
+    }
+
+    // ---------------- Portuguese (pt-BR) ----------------
+    // Time markers: às Hh[MM], às <spelled> (horas), H da manhã/tarde/noite,
+    // meio-dia=12:00, meia-noite=00:00, e meia=:30, e quinze=:15. Multi-time
+    // conjunction: e. Weekdays segunda(-feira)..domingo. Recurrence: todos
+    // os dias/todo dia/diariamente, toda segunda, toda semana/semanalmente,
+    // dia N de cada mês, todo ano/anualmente, a cada N horas, duas vezes ao
+    // dia. Dayparts: esta manhã/tarde/noite (today), todas as manhãs/tardes/
+    // noites (daily), de manhã/à tarde/à noite (today). Alarm: alarme/
+    // despertador, me acorde. Framing stripped: lembre-me, não esqueça,
+    // por favor.
+    function portugueseSchedule(input) {
+      const numbers = { zero:0, um:1, uma:1, dois:2, duas:2, tres:3, quatro:4,
+        cinco:5, seis:6, sete:7, oito:8, nove:9, dez:10, onze:11, doze:12,
+        treze:13, catorze:14, quatorze:14, quinze:15, dezesseis:16,
+        dezessete:17, dezoito:18, dezenove:19, vinte:20, trinta:30,
+        quarenta:40, cinquenta:50, sessenta:60 };
+      const weekdays = { segunda:1, terca:2, quarta:3, quinta:4, sexta:5, sabado:6, domingo:7 };
+      const months = { janeiro:1, fevereiro:2, marco:3, abril:4, maio:5, junho:6,
+        julho:7, agosto:8, setembro:9, outubro:10, novembro:11, dezembro:12 };
+      const dayparts = { manha:"早上", tarde:"下午", noite:"晚上" };
+      const unitMinutes = { minuto:1, minutos:1, hora:60, horas:60, dia:1440, dias:1440, semana:10080, semanas:10080 };
+      let text = input
+        .replace(/\bpor favor\b/gi, " ")
+        .replace(/\b(?:lembre-me|me\s+lembre)\s+(?:de\s+)?/gi, " ")
+        .replace(/\bn[aã]o\s+(?:se\s+)?esque[çc]a\s+(?:de\s+)?/gi, " ")
+        .replace(/\bsem\s+(?:um\s+)?(?:alarme|despertador)\b/gi, " 不用闹钟 ")
+        .replace(/\b(?:p[oõ]e|coloca|ativa|cria)\s+(?:um\s+)?(?:alarme|despertador)\b/gi, " 设置闹钟 ")
+        .replace(/\bme\s+acorde\b/gi, match => `${match} 设置闹钟 `)
+        .replace(/\b(?:alarme|despertador)\b/gi, " 设置闹钟 ")
+        .replace(new RegExp(`\\b(${NUM})\\s+(minutos?|horas?|dias?)\\s+antes\\b`, "gi"),
+          (match, value, unit) => { const n = amount(numbers, value);
+            return n === undefined ? match : advance(n * unitMinutes[fold(unit)]); })
+        .replace(/\bmeia\s+hora\s+antes\b/gi, advance(30))
+        .replace(/\b(?:daqui\s+a|em)\s+meia\s+hora\s+(?:de\s+)?/gi, delay(30))
+        .replace(new RegExp(`\\b(?:daqui\\s+a|em)\\s+(${NUM})\\s+(minutos?|horas?|dias?|semanas?)\\s+(?:de\\s+)?`, "gi"),
+          (match, value, unit) => { const n = amount(numbers, value);
+            return n === undefined ? match : delay(n * unitMinutes[fold(unit)]); })
+        .replace(/\b(?:uma|duas|tr[eê]s|\d+)\s+vezes\s+ao\s+dia\b/gi, " 每天 ")
+        .replace(new RegExp(`\\ba\\s+cada\\s+(${NUM})\\s+(horas?|dias?|semanas?|meses|anos?)\\b`, "gi"),
+          (match, value, unit) => { const n = amount(numbers, value);
+            const label = { hora:"小时", horas:"小时", dia:"天", dias:"天", semana:"周",
+              semanas:"周", meses:"月", ano:"年", anos:"年" }[fold(unit)];
+            return n >= 1 && n <= 999 ? ` 每${n}${label} ` : match; })
+        .replace(/\ba\s+cada\s+hora\b/gi, " 每小时 ")
+        .replace(new RegExp(`\\btod[ao]s?\\s+(?:as\\s+|os\\s+)?(${W})(?:-feira)?s?\\b`, "gi"), (match, word) => {
+          const day = weekdays[fold(word).replace(/s$/, "")];
+          return day ? ` 每周${day} ` : match;
+        })
+        .replace(/\b(?:todos\s+os\s+dias|todo\s+dia|cada\s+dia|diariamente)\b/gi, " 每天 ")
+        .replace(/\b(?:toda\s+semana|semanalmente)\b/gi, " 每周 ")
+        .replace(/\b(?:todo\s+m[eê]s|mensalmente)\b/gi, " 每月 ")
+        .replace(/\b(?:todo\s+ano|anualmente)\b/gi, " 每年 ")
+        .replace(/\bdia\s+(\d{1,2})\s+de\s+cada\s+m[eê]s\b/gi, " 每月$1日 ")
+        .replace(/\btodo\s+dia\s+(\d{1,2})\b/gi, " 每月$1日 ")
+        .replace(new RegExp(`\\btodo\\s+(\\d{1,2})\\s+de\\s+(${W})(?:\\s+de\\s+(\\d{4}))?\\b`, "gi"),
+          (match, day, month, year) => months[fold(month)]
+            ? ` 每年${explicit(months[fold(month)], day, year).trim()} ` : match)
+        .replace(new RegExp(`\\b(?:dia\\s+)?(\\d{1,2})\\s+de\\s+(${W})(?:\\s+de\\s+(\\d{4}))?\\b`, "gi"),
+          (match, day, month, year) => months[fold(month)]
+            ? explicit(months[fold(month)], day, year) : match)
+        .replace(/\bdia\s+(\d{1,2})\b/gi, (_, day) => dayOfMonth(Number(day)))
+        .replace(new RegExp(`\\b(${W})(?:-feira)?\\s+que\\s+vem\\b`, "gi"), (match, word) =>
+          weekdays[fold(word)] ? nextWeekday(weekdays[fold(word)]) : match)
+        .replace(new RegExp(`\\bpr[oó]xim[ao]\\s+(${W})(?:-feira)?\\b`, "gi"), (match, word) =>
+          weekdays[fold(word)] ? nextWeekday(weekdays[fold(word)]) : match)
+        .replace(/\b(?:a\s+semana\s+que\s+vem|na\s+pr[oó]xima\s+semana)\b/gi,
+          ` ${firstRepeatDate(currentDate, "week", 1)} `)
+        .replace(/\b(?:o\s+m[eê]s\s+que\s+vem|no\s+pr[oó]ximo\s+m[eê]s)\b/gi,
+          ` ${firstRepeatDate(currentDate, "month", 1)} `)
+        .replace(/\b(?:o\s+ano\s+que\s+vem|no\s+pr[oó]ximo\s+ano)\b/gi,
+          ` ${firstRepeatDate(currentDate, "year", 1)} `)
+        .replace(new RegExp(`\\b(?:esta|este|na|no)\\s+(${W})(?:-feira)?\\b`, "gi"), (match, word) =>
+          weekdays[fold(word)] ? ` 周${weekdays[fold(word)]} ` : match)
+        .replace(new RegExp(`\\b(${W})(?:-feira)?\\b`, "gi"), (match, word) =>
+          weekdays[fold(word)] ? ` 周${weekdays[fold(word)]} ` : match)
+        .replace(/\bdepois\s+de\s+amanh[aã](?![a-zà-ÿ])/gi, " 后天 ")
+        .replace(/\bamanh[aã]\s+(?:de\s+manh[aã]|à\s+tarde|à\s+noite)\b/gi,
+          match => ` 明天${dayparts[fold(match).includes("tarde") ? "tarde"
+            : fold(match).includes("noite") ? "noite" : "manha"]} `)
+        .replace(/\besta\s+(manh[aã]|tarde|noite)(?![a-zà-ÿ])/gi,
+          (_, part) => ` 今天${dayparts[fold(part)]} `)
+        .replace(/\bamanh[aã](?![a-zà-ÿ])/gi, " 明天 ")
+        .replace(/\bhoje\b/gi, " 今天 ")
+        .replace(/\btodas\s+as\s+(manh[aã]s|tardes|noites)\b/gi,
+          (_, part) => ` 每天${dayparts[fold(part).slice(0, -1)]} `)
+        .replace(/\b(?:de\s+manh[aã]|à\s+tarde|à\s+noite)\b/gi,
+          match => ` 今天${dayparts[fold(match).includes("tarde") ? "tarde"
+            : fold(match).includes("noite") ? "noite" : "manha"]} `)
+        .replace(/\b(?:ao\s+)?meio-dia\b/gi, clock(12))
+        .replace(/(?:(?<![a-zà-ÿ])à\s+)?meia-noite\b/gi, clock(0))
+        .replace(new RegExp(`(?<![a-zà-ÿ])[aà]s?\\s+(${NUM})\\s+e\\s+meia\\b`, "gi"), (match, value) => {
+          const hour = amount(numbers, value);
+          return hour === undefined ? match : clock(hour % 24, 30);
+        })
+        .replace(new RegExp(`\\b(${NUM})\\s+para\\s+[aà]s\\s+(${NUM})\\b`, "gi"), (match, rest, value) => {
+          const hour = amount(numbers, value);
+          const minute = amount(numbers, rest);
+          return hour === undefined || minute === undefined ? match
+            : clock((hour + 23) % 24, 60 - minute);
+        })
+        .replace(new RegExp(`(?<![a-zà-ÿ])[aà]s?\\s+(${NUM})\\s+da\\s+(manh[aã]|tarde|noite)(?![a-zà-ÿ])`, "gi"),
+          (match, value, part) => {
+            const hour = amount(numbers, value);
+            return hour === undefined ? match : daypartTime(dayparts[fold(part)], hour);
+          })
+        .replace(new RegExp(`\\b(${NUM})\\s+da\\s+(manh[aã]|tarde|noite)(?![a-zà-ÿ])`, "gi"),
+          (match, value, part) => {
+            const hour = amount(numbers, value);
+            return hour === undefined || hour > 12 ? match
+              : daypartTime(dayparts[fold(part)], hour);
+          })
+        .replace(new RegExp(`(?<![a-zà-ÿ])[aà]s?\\s+(${NUM})\\s+e\\s+(?![aà]s\\b|a\\b|as\\b|o\\b)(${NUM})\\b`, "gi"), (match, value, rest) => {
+          const hour = amount(numbers, value);
+          const minute = amount(numbers, rest);
+          return hour === undefined || minute === undefined || minute > 59 ? match
+            : clock(hour % 24, minute);
+        })
+        .replace(/(?<![a-zà-ÿ])[aà]s?\s+(\d{1,2})h([0-5]\d)?\b/gi,
+          (_, hour, minute) => clock(Number(hour), Number(minute || 0)))
+        .replace(/(?<![a-zà-ÿ])[aà]s?\s+(\d{1,2}):([0-5]\d)\b/gi,
+          (_, hour, minute) => clock(Number(hour), Number(minute)))
+        .replace(/\b(\d{1,2})h([0-5]\d)?\b/gi,
+          (_, hour, minute) => clock(Number(hour), Number(minute || 0)))
+        .replace(new RegExp(`(?<![a-zà-ÿ])[aà]s?\\s+(${NUM})(?:\\s+horas?)?\\b`, "gi"), (match, value) => {
+          const hour = amount(numbers, value);
+          return hour === undefined || hour > 23 ? match : hourPoint(hour);
+        });
+      return joinTimes(text, "e");
+    }
+
+    // Language detection: distinctive markers per language, weighted; the
+    // winner must out-score English schedule markers or input is untouched.
+    const markers = {
+      es: [[/recu[eé]rdame|recordarme/i,2],[/ma[ñn]ana/i,2],[/todos\s+los\s+d[ií]as/i,2],
+        [/\ba\s+las?\b/i,2],[/por\s+la\s+(ma[ñn]ana|tarde|noche)/i,2],
+        [/\b(lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo)\b/i,2],
+        [/despi[eé]rtame|despertador/i,2],[/mediod[ií]a|medianoche/i,2],
+        [/dentro\s+de\b/i,1],[/no\s+(te\s+)?olvides/i,2],[/(?<!\ba\s)cada\s+(d[ií]a|semana|mes|hora|\d)/i,2],
+        [/\bhoy\b/i,1],[/diariamente/i,1],[/\d(?::\d{2})?\s+y\s+(?:a\s+las?\s+)?\d/i,2]],
+      fr: [[/rappelle-moi/i,2],[/\bdemain\b/i,2],[/tous\s+les\s+jours/i,2],
+        [/apr[eè]s-midi/i,2],[/r[eé]veille-moi|r[eé]veil/i,2],
+        [/\b(lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)\b/i,2],
+        [/(?<![a-zà-ÿ])à\s*\d/i,2],[/\b\d{1,2}h(?:\d{2})?\b/i,1],[/n['’]oublie\s+pas/i,2],
+        [/chaque\s+(jour|semaine|mois)\b|toutes\s+les\s+\d/i,2],[/aujourd['’]hui/i,2],[/\bmidi\b|\bminuit\b/i,1],[/\d\s*h\b[^.]*\bet\b[^.]*\d\s*h\b/i,2]],
+      de: [[/erinnere\s+mich/i,2],[/\bmorgen\b/i,2],[/jeden\s+tag|t[aä]glich/i,2],
+        [/\buhr\b/i,2],[/\bum\s+\d/i,2],[/wecker|weck\s+mich/i,2],
+        [/\b(montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag)\b/i,2],
+        [/mitternacht/i,2],[/vergiss\s+nicht/i,2],[/\bheute\b/i,1],[/\balle\s+\d|\bhalb\s|\bviertel\s+(nach|vor)\b/i,2],[/(?<![a-zà-ÿ])[uü]bermorgen/i,2],[/\d\s+und\s+\d/i,2]],
+      ja: [[/[ぁ-んァ-ヶ]/,3],[/曜日|毎日|毎週|毎月|午前|午後|目覚まし|アラーム/,2]],
+      pt: [[/lembre-me|me\s+lembre/i,2],[/amanh[aã]/i,2],[/todos\s+os\s+dias/i,2],
+        [/(?<![a-zà-ÿ])[aà]s\b/i,2],[/despertador|me\s+acorde/i,2],
+        [/\b(segunda|ter[çc]a|quarta|quinta|sexta)(-feira)?\b/i,2],
+        [/meio-dia|meia-noite/i,2],[/daqui\s+a\b/i,2],[/n[aã]o\s+(se\s+)?esque[çc]a/i,2],
+        [/\bhoje\b/i,1],[/\ba\s+cada\s+(\d|hora)/i,3],[/diariamente/i,1],[/\d\s*h\b[^.]*\be\b[^.]*\d\s*h\b/i,2]]
+    };
+    const englishScore = (input.match(/\b(?:remind\s+me|tomorrow|today|tonight|every|daily|weekly|monthly|yearly|wake\s+me|o['’]clock|monday|tuesday|wednesday|thursday|friday|saturday|sunday|january|february|march|april|may|june|july|august|september|october|november|december)\b|\bat\s+\d|don['’]t\s+forget/gi) || []).length;
+    let best = null, bestScore = 0;
+    for (const [language, patterns] of Object.entries(markers)) {
+      const score = patterns.reduce((total, [pattern, weight]) =>
+        total + (pattern.test(input) ? weight : 0), 0);
+      if (score > bestScore) { best = language; bestScore = score; }
+    }
+    if (!best || bestScore <= englishScore) return input;
+    return { es:spanishSchedule, fr:frenchSchedule, de:germanSchedule,
+      ja:japaneseSchedule, pt:portugueseSchedule }[best](input);
+  }
+
   function englishSchedule(input, now) {
     if (!/[a-z]/i.test(input)) return input;
     input = input.replace(/\b(\d+(?:\.\d+)?)(?=(?:minutes?|hours?|days?|weeks?|months?|years?)\b)/gi, "$1 ");
@@ -3112,7 +3834,7 @@
     const defaultDate = dateFormat.format(defaultTimestamp);
     const defaultTime = clockFormat.format(defaultTimestamp);
     const [year, month] = currentDate.split("-").map(Number);
-    let text = englishSchedule(input.normalize("NFKC"), now)
+    let text = englishSchedule(localizedSchedule(input.normalize("NFKC"), now), now)
       .replace(/明早|明晚|后早|今早|今晚/g, word => ({
         明早:"明天早上", 明晚:"明天晚上", 后早:"后天早上", 今早:"今天早上", 今晚:"今天晚上"
       })[word]);
@@ -3243,7 +3965,7 @@
   }
 
   function draftTimeList(input, now) {
-    const text = englishSchedule(input.normalize("NFKC"), now)
+    const text = englishSchedule(localizedSchedule(input.normalize("NFKC"), now), now)
       .replace(/每1天/g, "每天")
       .replace(/(每天|每日)\s*(?:(?:各\s*)?(?:\d+|[一二两三四五六七八九十]+)\s*次)?\s*(?:分别\s*)?(?:在\s*)?(?=[\d零〇一二两三四五六七八九十早上中下傍晚凌夜])/, "$1 ")
       .replace(/(?<=[点时半分]|:\d{2})\s*(?=(?:凌晨|早上|早晨|上午|中午|下午|傍晚|晚上|夜里)?\s*[\d零〇一二两三四五六七八九十]{1,3}(?:点|时|:\d{2}))/g, "、");
@@ -3277,7 +3999,7 @@
   }
 
   function expandWeekdays(clause, now) {
-    const text = englishSchedule(clause.normalize("NFKC"), now);
+    const text = englishSchedule(localizedSchedule(clause.normalize("NFKC"), now), now);
     if (/每天|每日/.test(text)) return null;
     const match = text.match(/每(?:个)?(?:星期|礼拜|周)\s*[一二三四五六日天1-7](?:\s*(?:和|及|与|、|,|and)\s*(?:星期|礼拜|周)?\s*[一二三四五六日天1-7])+/i);
     if (!match) return null;
@@ -3289,7 +4011,7 @@
 
   function draftTasks(input, now = new Date()) {
     const joinedTimes = input.normalize("NFKC")
-      .replace(/(:\d{2}|点)\s*[;；。\n]+\s*(?:and\s+)?(?=(?:at\s+)?\d)/gi, "$1 and ")
+      .replace(/(:\d{2}|点)\s*[;；。\n]+\s*(?:(?:and|y|et|und|e)\s+)?(?=(?:at\s+|a\s+las?\s+|à\s+|um\s+|[aà]s\s+)?\d)/gi, "$1 and ")
       .replace(/(:\d{2})\.\s+(?=\d{1,2}:\d{2})/g, "$1 and ");
     const clauses = joinedTimes.split(/[。；;\n]+/).map(part => part.trim()).filter(Boolean);
     const items = (clauses.length ? clauses : [input]).flatMap(clause => {
@@ -3303,7 +4025,7 @@
       }
       const listed = draftTimeList(clause, now);
       if (listed) return listed;
-      const parts = clause.split(/[,，]\s*(?=(?:(?:今天|明天|后天|每天|早上|上午|中午|下午|晚上|提醒我)|[0-9一二两三四五六七八九十]{1,3}(?:点|:\d{2})|\b(?:remind me|today|tomorrow|at\s+\d+)\b))|(?:，|,)?\s*然后\s*|\s+and then\s+/i)
+      const parts = clause.split(/[,，]\s*(?=(?:(?:今天|明天|后天|每天|早上|上午|中午|下午|晚上|提醒我)|[0-9一二两三四五六七八九十]{1,3}(?:点|:\d{2})|\b(?:remind me|today|tomorrow|at\s+\d+)\b))|(?:，|,)?\s*然后\s*|\s+(?:and then|y luego|et ensuite|und dann|e depois)\s+|それから/i)
         .map(part => part.trim()).filter(Boolean);
       const hasTask = item => item.title !== tr("New Reminder") && item.title !== tr("New To-do");
       const parsed = [];
