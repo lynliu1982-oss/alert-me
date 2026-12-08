@@ -68,6 +68,7 @@
     .features small { display:block; color:#ecd6bd; font-size:clamp(.70rem,3.05cqw,.84rem); margin-top:.13rem; }
     @media (max-height:650px) { .offer { padding-top:5cqw; padding-bottom:4.5cqw; } .features { gap:.51rem; margin-block:.78rem; } }
     .purchase { width:100%; min-height:max(58px,15cqw); color:#29190c; border:1px solid #ffe29a; background:linear-gradient(105deg,#ffdf79,#ffc044); font-size:clamp(1.08rem,5.5cqw,1.55rem); box-shadow:0 9px 26px #180d0955; }
+    .purchase:disabled { opacity:.6; }
     .offer .purchase-note { margin:2.4cqw auto 0; color:#f0dec8; font-size:clamp(.78rem,3.25cqw,.95rem); }
     .offer .purchase-status { margin:3cqw auto 0; padding:2.6cqw 3cqw; max-width:27rem; border:1px solid #e4b76c67; border-radius:2.4cqw; color:#fff4df; background:#23160e44; font-size:clamp(.85rem,3.55cqw,1rem); }
 
@@ -112,15 +113,15 @@
       <a class="paywall-back" href="./index.html" aria-label="Close subscription">×</a>
       <div class="offer">
         <div class="offer-brand"><span class="brand-bell" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2.35" stroke-linecap="round" stroke-linejoin="round"><path d="M16 5a8 8 0 0 0-8 8c0 5-1.5 6.5-4 9 0 1.5 4 2.5 12 2.5s12-1 12-2.5c-2.5-2.5-4-4-4-9a8 8 0 0 0-8-8Zm0-2v2m-3 23a4 4 0 0 0 6 0"/></svg></span>Remind Me</div>
-        <h1 id="paywall-title" tabindex="-1">Never forget anything.</h1>
+        <h1 id="paywall-title" tabindex="-1" data-i18n="Never forget anything.">Never forget anything.</h1>
         <ul class="features" aria-label="What Remind Me can do">
-          <li><strong><span class="check" aria-hidden="true">✓</span>Remind me at an exact time</strong><small>At 8:45 tomorrow morning.</small></li>
-          <li><strong><span class="check" aria-hidden="true">✓</span>Set a custom interval</strong><small>In 50 days or every 45 days.</small></li>
-          <li><strong><span class="check" aria-hidden="true">✓</span>Create reminders by voice</strong><small>Say what to remember and when.</small></li>
-          <li><strong><span class="check" aria-hidden="true">✓</span>Make a to-do list</strong><small>Add tasks and check them off.</small></li>
+          <li><strong><span class="check" aria-hidden="true">✓</span><span data-i18n="Remind me at an exact time">Remind me at an exact time</span></strong><small data-i18n="At 8:45 tomorrow morning.">At 8:45 tomorrow morning.</small></li>
+          <li><strong><span class="check" aria-hidden="true">✓</span><span data-i18n="Set a custom interval">Set a custom interval</span></strong><small data-i18n="In 50 days or every 45 days.">In 50 days or every 45 days.</small></li>
+          <li><strong><span class="check" aria-hidden="true">✓</span><span data-i18n="Create reminders by voice">Create reminders by voice</span></strong><small data-i18n="Say what to remember and when.">Say what to remember and when.</small></li>
+          <li><strong><span class="check" aria-hidden="true">✓</span><span data-i18n="Make a to-do list">Make a to-do list</span></strong><small data-i18n="Add tasks and check them off.">Add tasks and check them off.</small></li>
         </ul>
-        <button id="purchase-continue" class="cta purchase" type="button" aria-describedby="purchase-note">Start Free Trial</button>
-        <p class="purchase-note" id="purchase-note">7-day free trial</p>
+        <button id="purchase-continue" class="cta purchase" type="button" aria-describedby="purchase-note" data-i18n="Start Free Trial">Start Free Trial</button>
+        <p class="purchase-note" id="purchase-note" data-i18n="7-day free trial">7-day free trial</p>
         <p class="purchase-status" id="purchase-status" role="status" hidden></p>
       </div>
       <div class="plans">
@@ -128,37 +129,206 @@
           <legend>Subscription plans</legend>
           <label class="plan-row">
             <input type="radio" name="plan" value="annual" checked>
-            <span><strong>Annual</strong><small>Billed yearly</small></span>
-            <span class="plan-price"><strong aria-label="Price unavailable">—</strong><small>per year</small></span>
+            <span><strong data-i18n="Annual">Annual</strong><small data-i18n="Billed yearly">Billed yearly</small></span>
+            <span class="plan-price"><strong id="price-annual">$29.99</strong><small data-i18n="per year">per year</small></span>
           </label>
           <label class="plan-row">
             <input type="radio" name="plan" value="weekly">
-            <span><strong>Weekly</strong><small>Billed weekly</small></span>
-            <span class="plan-price"><strong aria-label="Price unavailable">—</strong><small>per week</small></span>
+            <span><strong data-i18n="Weekly">Weekly</strong><small data-i18n="Billed weekly">Billed weekly</small></span>
+            <span class="plan-price"><strong id="price-weekly">$0.99</strong><small data-i18n="per week">per week</small></span>
           </label>
         </fieldset>
-        <p class="plan-terms" id="plan-terms">Pricing and any eligible offers are shown when iPhone purchases are available. Auto-renewing subscriptions can be managed in your Apple Account settings.</p>
+        <p class="plan-terms" id="plan-terms" data-i18n="Pricing and any eligible offers are shown when iPhone purchases are available. Auto-renewing subscriptions can be managed in your Apple Account settings.">Pricing and any eligible offers are shown when iPhone purchases are available. Auto-renewing subscriptions can be managed in your Apple Account settings.</p>
         <nav class="footer-links" aria-label="Subscription support and legal">
-          <button id="restore-purchases" type="button">Restore Purchases</button>
-          <a href="./privacy.html">Privacy Policy</a>
-          <a target="_blank" rel="noopener noreferrer" href="https://www.apple.com/legal/internet-services/itunes/dev/stdeula/">Terms of Use</a>
+          <button id="restore-purchases" type="button" data-i18n="Restore Purchases">Restore Purchases</button>
+          <a href="./privacy.html" data-i18n="Privacy Policy">Privacy Policy</a>
+          <a target="_blank" rel="noopener noreferrer" href="https://www.apple.com/legal/internet-services/itunes/dev/stdeula/" data-i18n="Terms of Use">Terms of Use</a>
           <p class="restore-status" id="restore-status" role="status" hidden></p>
         </nav>
       </div>
     </section>
 </main>
+<!-- Loads the bundled web bridge (built by build-web.mjs) so window.shijiSubscription
+     (StoreKit) is available on this page in the iPhone app. In the web preview the
+     file may be absent; the page then falls back to the fixed display prices. -->
+<script src="./notifications.js"></script>
 <script>
-  const actions = [
-    ["purchase-continue", "purchase-status", "Subscriptions are unavailable in this version."],
-    ["restore-purchases", "restore-status", "Purchase restoration is unavailable in this version."]
-  ];
-  for (const [button, status, message] of actions) {
-    document.getElementById(button).addEventListener("click", () => {
-      const notice = document.getElementById(status);
-      notice.textContent = message;
-      notice.hidden = false;
+  /* Paywall: prices, StoreKit purchase/restore, and the locked (trial-expired) mode.
+     Prices shown here must match the App Store Connect products: Annual $29.99 per
+     year, Weekly $0.99 per week, each with a 7-day free trial (Apple introductory
+     offer). When StoreKit products load, their localized price replaces the fixed
+     display price. */
+  const PAYWALL_STRINGS = {
+    zh: {
+      "Never forget anything.": "再也不会忘记任何事。",
+      "Remind me at an exact time": "在准确的时间提醒我",
+      "At 8:45 tomorrow morning.": "明天早上 8:45。",
+      "Set a custom interval": "自定义重复间隔",
+      "In 50 days or every 45 days.": "50 天后提醒，或每 45 天提醒一次。",
+      "Create reminders by voice": "语音创建提醒",
+      "Say what to remember and when.": "说出要记住的事和时间。",
+      "Make a to-do list": "列待办清单",
+      "Add tasks and check them off.": "添加任务，随手勾选完成。",
+      "Start Free Trial": "开始免费试用",
+      "7-day free trial": "7 天免费试用",
+      "Annual": "年付",
+      "Weekly": "周付",
+      "Billed yearly": "按年计费",
+      "Billed weekly": "按周计费",
+      "per year": "每年",
+      "per week": "每周",
+      "Pricing and any eligible offers are shown when iPhone purchases are available. Auto-renewing subscriptions can be managed in your Apple Account settings.": "价格与适用优惠在 iPhone 购买可用时显示。自动续订可在 Apple 账户设置中管理。",
+      "Restore Purchases": "恢复购买",
+      "Privacy Policy": "隐私政策",
+      "Terms of Use": "使用条款",
+      "Close subscription": "关闭订阅",
+      "Your trial has ended.": "试用已结束。",
+      "Processing…": "处理中…",
+      "Checking…": "查询中…",
+      "Purchase cancelled.": "已取消购买。",
+      "Purchase pending. It will complete in the App Store.": "购买待处理，将在 App Store 内完成。",
+      "No active subscription found.": "未找到有效的订阅。",
+      "Subscription active. Welcome back!": "订阅已生效，欢迎回来！",
+      "Subscriptions are unavailable in this version.": "当前版本暂不支持订阅。",
+      "Could not complete the purchase. Please try again.": "购买未能完成，请重试。",
+      "Purchases are unavailable in the web preview. Please subscribe in the iPhone app.": "网页预览版暂不支持购买，请在 iPhone App 内订阅。"
+    }
+  };
+  const paywallLang = (navigator.language || "en").toLowerCase().startsWith("zh") ? "zh" : "en";
+  const pt = key => (PAYWALL_STRINGS[paywallLang] && PAYWALL_STRINGS[paywallLang][key]) || key;
+  for (const el of document.querySelectorAll("[data-i18n]")) {
+    el.textContent = pt(el.getAttribute("data-i18n"));
+  }
+  document.querySelector(".paywall-back")?.setAttribute("aria-label", pt("Close subscription"));
+
+  const params = new URLSearchParams(location.search);
+  const locked = params.get("locked") === "1";
+  const platform = window.Capacitor?.getPlatform?.() || "web";
+  const isNative = platform === "ios" || platform === "android";
+  const paywall = document.getElementById("paywall");
+  const purchaseButton = document.getElementById("purchase-continue");
+  const purchaseStatus = document.getElementById("purchase-status");
+  const purchaseNote = document.getElementById("purchase-note");
+  const restoreButton = document.getElementById("restore-purchases");
+  const restoreStatus = document.getElementById("restore-status");
+
+  function showStatus(el, message) {
+    el.textContent = message || "";
+    el.hidden = !message;
+  }
+
+  function subscriptionBridge() {
+    return window.shijiSubscription || window.Capacitor?.Plugins?.ShijiSubscription || null;
+  }
+
+  /* Locked mode: the 7-day trial has expired and there is no active subscription.
+     In the iPhone app the close button is hidden — subscribe or uninstall are the
+     only options. (If the user somehow gets back to the home page, its startup gate
+     sends them straight back here.) In the web preview purchases are impossible, so
+     the close button stays and the page says so. */
+  if (locked) {
+    paywall.classList.add("locked");
+    document.getElementById("paywall-title").textContent = pt("Your trial has ended.");
+    if (isNative) {
+      document.querySelector(".paywall-back").hidden = true;
+    } else {
+      purchaseNote.textContent = pt("Purchases are unavailable in the web preview. Please subscribe in the iPhone app.");
+    }
+  }
+
+  async function leaveIfSubscribed() {
+    const bridge = subscriptionBridge();
+    if (!bridge?.entitlement) return false;
+    try {
+      const { subscribed } = await bridge.entitlement();
+      if (subscribed) {
+        localStorage.setItem("alterme-subscribed", "1");
+        location.replace("./index.html");
+        return true;
+      }
+    } catch { /* stay on the paywall; the user can retry with Restore */ }
+    return false;
+  }
+
+  /* In locked mode, re-check on load (a subscription bought elsewhere, or a stale
+     local flag, should let the user straight back in) and whenever the page
+     becomes visible again. */
+  if (locked) {
+    void leaveIfSubscribed();
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") void leaveIfSubscribed();
     });
   }
+
+  /* Show StoreKit's localized price when the products load; otherwise keep the
+     fixed display prices ($29.99 / $0.99), which match the App Store Connect
+     products. */
+  void (async () => {
+    const bridge = subscriptionBridge();
+    if (!bridge?.products) return;
+    try {
+      const { products } = await bridge.products();
+      for (const product of products || []) {
+        const el = document.getElementById(product.id === "annual" ? "price-annual" : product.id === "weekly" ? "price-weekly" : "");
+        if (el && product.priceString) el.textContent = product.priceString;
+      }
+    } catch { /* keep the fixed display prices */ }
+  })();
+
+  purchaseButton.addEventListener("click", async () => {
+    const plan = document.querySelector('input[name="plan"]:checked')?.value || "annual";
+    const bridge = subscriptionBridge();
+    if (!bridge?.purchase) {
+      showStatus(purchaseStatus, pt("Subscriptions are unavailable in this version."));
+      return;
+    }
+    purchaseButton.disabled = true;
+    showStatus(purchaseStatus, pt("Processing…"));
+    try {
+      const result = await bridge.purchase(plan);
+      if (result.purchased) {
+        localStorage.setItem("alterme-subscribed", "1");
+        showStatus(purchaseStatus, pt("Subscription active. Welcome back!"));
+        setTimeout(() => location.replace("./index.html"), 600);
+      } else if (result.cancelled) {
+        showStatus(purchaseStatus, pt("Purchase cancelled."));
+        purchaseButton.disabled = false;
+      } else if (result.pending) {
+        showStatus(purchaseStatus, pt("Purchase pending. It will complete in the App Store."));
+        purchaseButton.disabled = false;
+      } else {
+        showStatus(purchaseStatus, pt("Could not complete the purchase. Please try again."));
+        purchaseButton.disabled = false;
+      }
+    } catch {
+      showStatus(purchaseStatus, pt("Could not complete the purchase. Please try again."));
+      purchaseButton.disabled = false;
+    }
+  });
+
+  restoreButton.addEventListener("click", async () => {
+    const bridge = subscriptionBridge();
+    if (!bridge?.restore) {
+      showStatus(restoreStatus, pt("Subscriptions are unavailable in this version."));
+      return;
+    }
+    restoreButton.disabled = true;
+    showStatus(restoreStatus, pt("Checking…"));
+    try {
+      const result = await bridge.restore();
+      if (result.subscribed) {
+        localStorage.setItem("alterme-subscribed", "1");
+        showStatus(restoreStatus, pt("Subscription active. Welcome back!"));
+        setTimeout(() => location.replace("./index.html"), 600);
+      } else {
+        showStatus(restoreStatus, pt("No active subscription found."));
+      }
+    } catch {
+      showStatus(restoreStatus, pt("Could not complete the purchase. Please try again."));
+    } finally {
+      restoreButton.disabled = false;
+    }
+  });
 </script>
 </body>
 </html>
