@@ -190,7 +190,7 @@ private enum ShijiAlarmScheduler {
                 let attributes = AlarmAttributes(
                     presentation: AlarmPresentation(alert: presentation),
                     metadata: ShijiAlarmMetadata(),
-                    tintColor: Color(red: 0.14, green: 0.30, blue: 0.23)
+                    tintColor: Color(red: 0.965, green: 0.729, blue: 0.165)
                 )
                 let configuration = AlarmManager.AlarmConfiguration(
                     schedule: .fixed(Date(timeIntervalSince1970: at / 1000)),
