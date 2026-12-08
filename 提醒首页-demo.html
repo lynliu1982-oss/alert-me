@@ -3088,7 +3088,7 @@
     const delayPattern = new RegExp(`\\b(?:in\\s+(?:${linkedDuration}|half\\s+an\\s+hour)|${linkedDuration}\\s+(?:from now|later)|after\\s+${linkedDuration})\\b`, "gi");
     const advancePattern = new RegExp(`\\b(?:(${linkedDuration})|half\\s+an\\s+hour)\\s+(?:early|before(?:hand|\\s+the\\s+event)?|in\\s+advance)\\b`, "gi");
     return input
-      .replace(/^\s*(?:(?:please\s+)?remind\s+me(?:\s+to)?|(?:please\s+)?set\s+(?:a\s+)?reminder(?:\s+to)?)\b/i, "")
+      .replace(/^\s*(?:(?:please\s+)?remind\s+me(?:\s+to)?|(?:please\s+)?set\s+(?:a\s+)?reminder(?:\s+to)?|(?:please\s+)?(?:don['’]?t|do not)\s+forget\s+to|(?:please\s+)?remember\s+to)\b/i, "")
       .replace(advancePattern, (match, span) => ` 提前${span ? durationMinutes(span) : 30}分钟提醒 `)
       .replace(delayPattern, match => {
         const amount = /half\s+an\s+hour/i.test(match) ? 30 : durationMinutes(match);
@@ -3098,10 +3098,20 @@
         return ` ${days ? days + "天" : ""}${remainder ? remainder + "分钟" : ""}以后 `;
       })
       .replace(/\b(?:no alarm|without (?:an? )?alarm|(?:don't|do not)(?:\s+set)?\s+(?:an?\s+)?alarm|notification only)\b/gi, " 不用闹钟 ")
-      .replace(/\b(?:with (?:an?\s+)?alarm|(?:set|enable|turn on)\s+(?:an?\s+)?(?:system\s+)?alarm|ring an alarm)\b/gi, " 设置闹钟 ")
+      .replace(/\b(?:with (?:an?\s+)?alarm|(?:set|enable|turn on)\s+(?:an?\s+)?(?:system\s+)?alarm(?:\s+clock)?(?:\s+for)?|ring an alarm)\b/gi, " 设置闹钟 ")
+      .replace(/\bwake\s+me\s+up\b/gi, match => `${match} 设置闹钟 `)
+      .replace(/\balarm(?:\s+clock)?\b/gi, " 设置闹钟 ")
       .replace(/\b(?:once only|just once|one[- ]time(?: reminder)?)\b/gi, " 只提醒一次 ")
+      .replace(/\bevery\s+(morning|afternoon|evening|night)\b/gi, (_, value) => ` 每天${{morning:"早上",afternoon:"下午",evening:"晚上",night:"晚上"}[value.toLowerCase()]} `)
+      .replace(/\b(?:once|twice|(?:two|three|four|\d+)\s+times?)\s+a\s+day\b/gi, " 每天 ")
       .replace(new RegExp(`\\bevery\\s+(${dayPattern})s?\\b`, "gi"), (_, value) => ` 每周${weekdays.indexOf(value.toLowerCase()) || 7} `)
+      .replace(/\bon\s+the\s+(\d{1,2})(?:st|nd|rd|th)\s+of\s+(?:every|each)\s+month\b/gi, " 每月$1日 ")
       .replace(/\b(?:monthly|every month)(?:\s+on\s+(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)?)\b/gi, (_, value) => ` 每月${value}日 `)
+      .replace(/\bon\s+the\s+(\d{1,2})(?:st|nd|rd|th)\b/gi, (_, value) => {
+        const [year, month, today] = currentDate.split("-").map(Number);
+        const target = month - 1 + (Number(value) < today ? 1 : 0);
+        return ` ${year + Math.floor(target / 12)}年${target % 12 + 1}月${value}日 `;
+      })
       .replace(new RegExp(`\\b(?:every|once\\s+every)\\s+(?:(${quantity})\\s+)?(hours?|days?|weeks?|months?|years?)\\b`, "gi"), (_, amount, kind) => {
         const interval = amount ? number(amount.toLowerCase()) : 1;
         const label = {hour:"小时",day:"天",week:"周",month:"月",year:"年"}[kind.toLowerCase().replace(/s$/, "")];
@@ -3112,6 +3122,7 @@
       .replace(new RegExp(`\\b(?:on\\s+)?${day}\\s+(?:of\\s+)?${mx}(?:,?\\s+(\\d{4}))?\\b`, "gi"), (_, date, month, year) => ` ${explicitDate(month,date,year)} `)
       .replace(/\b(?:on\s+)?(\d{1,2})\/(\d{1,2})\/(\d{4})\b/g, (_, month, day, year) => ` ${year}年${month}月${day}日 `)
       .replace(/\bon\s+(?=\d{4}[-/]\d{1,2}[-/]\d{1,2}\b)/gi," ")
+      .replace(/\b(tomorrow|this)\s+(morning|afternoon|evening|night)\b/gi, (_, day, part) => ` ${day.toLowerCase() === "tomorrow" ? "明天" : "今天"}${{morning:"早上",afternoon:"下午",evening:"晚上",night:"晚上"}[part.toLowerCase()]} `)
       .replace(/\b(?:the\s+day\s+after\s+tomorrow|tomorrow|today|tonight)\b/gi, value => ` ${{"the day after tomorrow":"后天",tomorrow:"明天",today:"今天",tonight:"今天晚上"}[value.toLowerCase().replace(/\s+/g," ")]} `)
       .replace(new RegExp(`\\b(?:on\\s+)?next\\s+(${dayPattern}|week|month|year)\\b`, "gi"), (_, value) => {
         const target = weekdays.indexOf(value.toLowerCase());
@@ -3119,13 +3130,20 @@
         return ` ${firstRepeatDate(currentDate, value.toLowerCase(), 1)} `;
       })
       .replace(new RegExp(`\\b(?:on\\s+|this\\s+)?(${dayPattern})\\b`, "gi"), (_, value) => ` 周${weekdays.indexOf(value.toLowerCase()) || 7} `)
+      .replace(/\b(?:at\s+)?(\d{1,2}(?::[0-5]\d)?)\s+in\s+the\s+(morning|afternoon|evening)\b/gi, (_, time, part) => ` ${{morning:"早上",afternoon:"下午",evening:"晚上"}[part.toLowerCase()]}${time.includes(":") ? time : time + "点"} `)
       .replace(new RegExp(`\\b(?:at\\s+)?(?:(\\d{1,2})(?::([0-5]\\d))?|(${words}))\\s*([ap])\\.?m\\b\\.?`, "gi"), (match, digits, mins, word, meridiem) => {
         const hour = digits ? Number(digits) : number(word.toLowerCase());
         return hour >= 1 && hour <= 12 ? ` ${hour % 12 + (meridiem.toLowerCase() === "p" ? 12 : 0)}:${mins || "00"} ` : match;
       })
-      .replace(/\b(?:at\s+)?(noon|midnight)\b/gi, (_, value) => value.toLowerCase() === "noon" ? " 12:00 " : " 00:00 ")
+      .replace(/\b(?:at\s+)?(?:12\s+)?(noon|midnight)\b/gi, (_, value) => value.toLowerCase() === "noon" ? " 12:00 " : " 00:00 ")
       .replace(/\bat\s+(?=(?:[01]?\d|2[0-3]):[0-5]\d\b)/gi, " ")
       .replace(/\bat\s+([01]?\d|2[0-3])\s+o['’]clock\b/gi, " $1:00 ")
+      .replace(/\bat\s+([01]?\d|2[0-3])(?![\d:])(?!\s*(?:st|nd|rd|th)\b)/gi, " $1点 ")
+      .replace(new RegExp(`\\bat\\s+(${small.slice(1).join("|")})\\b`, "gi"), (_, word) => ` ${number(word.toLowerCase())}点 `)
+      .replace(/(\d{1,2}点\s+and\s+)([01]?\d|2[0-3])(?![\d:点时])/gi, "$1$2点")
+      .replace(/(\d{1,2}点\s+and\s+)([01]?\d|2[0-3])(?![\d:点时])/gi, "$1$2点")
+      .replace(/(:[0-5]\d\s+and\s+)([01]?\d|2[0-3])(?![\d:点时])/gi, "$1$2点")
+      .replace(/(:[0-5]\d\s+and\s+)([01]?\d|2[0-3])(?![\d:点时])/gi, "$1$2点")
       .replace(/\bto(?=\s+\S)/i, (value, index, text) => /^\s*(?:[\d:.年月日分钟以后今天明后晚上周每\s-]+)?$/.test(text.slice(0,index)) ? " " : value);
   }
 
@@ -3183,6 +3201,9 @@
       if (hour >= 0 && hour <= 23 && minute >= 0 && minute <= 59) {
         recognizedTime = [hour, minute].map(value => String(value).padStart(2, "0")).join(":");
       }
+    }
+    if (recognizedTime || relative) {
+      text = text.replace(/(^|\s)(凌晨|早上|早晨|上午|中午|下午|傍晚|晚上|夜里)(?=\s|$|[，。,.])/, "$1");
     }
 
     let time = recognizedTime || (relativeTimestamp && clockFormat.format(relativeTimestamp)) || (weekly?.[1] ? "08:00" : defaultTime);
@@ -3268,21 +3289,24 @@
       .replace(/(每天|每日)\s*(?:(?:各\s*)?(?:\d+|[一二两三四五六七八九十]+)\s*次)?\s*(?:分别\s*)?(?:在\s*)?(?=[\d零〇一二两三四五六七八九十早上中下傍晚凌夜])/, "$1 ")
       .replace(/(?<=[点时半分]|:\d{2})\s*(?=(?:凌晨|早上|早晨|上午|中午|下午|傍晚|晚上|夜里)?\s*[\d零〇一二两三四五六七八九十]{1,3}(?:点|时|:\d{2}))/g, "、");
     const daily = /每天|每日/;
-    if (!daily.test(text)) return null;
     const clock = /(?:凌晨|早上|早晨|上午|中午|下午|傍晚|晚上|夜里)?\s*[0-9零〇一二两三四五六七八九十]{1,3}(?::\d{2}|点(?:半|[一三]刻|\d{1,2}分)?|时(?:\d{1,2}分?)?)?/.source;
     const join = /\s*(?:[,、/，]|和|及|与|\band\b)\s*(?:\bat\s+)?/.source;
     const match = text.match(new RegExp("(?<![\\d:])" + clock + "(?:" + join + clock + ")+", "i"));
     if (!match) return null;
     const parts = match[0].split(new RegExp(join, "i")).map(part => part.trim());
     const marked = /:|点|时/;
-    if (!marked.test(parts.at(-1))) return null;
+    const markedCount = parts.filter(part => marked.test(part)).length;
+    if (!markedCount || (!daily.test(text) && markedCount < 2)) return null;
     const context = (text.slice(0, match.index) + " " + text.slice(match.index + match[0].length))
       .replace(/(每天|每日)\s*(?:各\s*)?(?:\d+|[一二两三四五六七八九十]+)\s*次/, "$1")
       .replace(/\b(?:at|and)\s*$/i, "").replace(/在\s*$/, "");
     const template = draft(context, now);
-    if (template.todo || template.repeat !== "day" || template.title === tr("New Reminder")) return null;
-    const probe = draft(context.replace(daily, ""), now);
-    if (!probe.todo) return null;
+    if (template.title === tr("New Reminder")) return null;
+    if (daily.test(text)) {
+      if (template.todo || template.repeat !== "day") return null;
+      const probe = draft(context.replace(daily, ""), now);
+      if (!probe.todo) return null;
+    } else if ((!template.todo && template.repeat !== "none") || template.title === tr("New To-do") || /[:：]\d{2}|\d\s*点/.test(context)) return null;
 
     const slots = parts.map(part => marked.test(part) ? part.replace("时", "点") : part + "点");
     if (slots.some(time => draft(time, now).todo)) return null;
@@ -3293,9 +3317,28 @@
     return unique.map(item => ({...item,groupId}));
   }
 
+  function expandWeekdays(clause, now) {
+    const text = englishSchedule(clause.normalize("NFKC"), now);
+    if (/每天|每日/.test(text)) return null;
+    const match = text.match(/每(?:个)?(?:星期|礼拜|周)\s*[一二三四五六日天1-7](?:\s*(?:和|及|与|、|,|and)\s*(?:星期|礼拜|周)?\s*[一二三四五六日天1-7])+/i);
+    if (!match) return null;
+    const names = { 一:1, 二:2, 三:3, 四:4, 五:5, 六:6, 日:7, 天:7 };
+    const days = [...new Set([...match[0].matchAll(/[一二三四五六日天1-7]/g)].map(([value]) => names[value] ?? Number(value)))];
+    if (days.length < 2) return null;
+    return days.map(day => text.replace(match[0], `每周${day}`));
+  }
+
   function draftTasks(input, now = new Date()) {
     const clauses = input.normalize("NFKC").split(/[。；;\n]+/).map(part => part.trim()).filter(Boolean);
     const items = (clauses.length ? clauses : [input]).flatMap(clause => {
+      const expanded = expandWeekdays(clause, now);
+      if (expanded) {
+        const parsed = expanded.flatMap(variant => draftTimeList(variant, now) || [draft(variant, now)]);
+        if (parsed.every(item => !item.todo)) {
+          const groupId = reminderId();
+          return parsed.map(item => ({...item, groupId:item.groupId || groupId}));
+        }
+      }
       const listed = draftTimeList(clause, now);
       if (listed) return listed;
       const parts = clause.split(/[,，]\s*(?=(?:(?:今天|明天|后天|每天|早上|上午|中午|下午|晚上|提醒我)|[0-9一二两三四五六七八九十]{1,3}(?:点|:\d{2})|\b(?:remind me|today|tomorrow|at\s+\d+)\b))|(?:，|,)?\s*然后\s*|\s+and then\s+/i)
