@@ -5,8 +5,8 @@ import Capacitor
 /// StoreKit 2 bridge for the Remind Me subscription.
 ///
 /// App Store Connect products (created separately; this plugin only reads them):
-///   - "annual" — $29.99 per year
-///   - "weekly" — $0.99 per week
+///   - "remindme_annual" — $29.99 per year
+///   - "remindme_weekly" — $0.99 per week
 /// Each carries a 7-day free trial as an Apple introductory offer. The app itself
 /// adds no extra trial days in code: the 14-day span the user sees comes from the
 /// app's own 7-day trial plus Apple's 7-day introductory offer.
@@ -25,7 +25,7 @@ class ShijiSubscriptionPlugin: CAPPlugin, CAPBridgedPlugin {
     ]
 
     /// Product IDs of the two auto-renewable subscriptions.
-    static let productIDs: Set<String> = ["annual", "weekly"]
+    static let productIDs: Set<String> = ["remindme_annual", "remindme_weekly"]
 
     private var transactionUpdatesTask: Task<Void, Never>?
 

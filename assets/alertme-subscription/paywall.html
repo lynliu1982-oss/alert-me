@@ -128,12 +128,12 @@
         <fieldset class="plan-options" aria-describedby="plan-terms">
           <legend>Subscription plans</legend>
           <label class="plan-row">
-            <input type="radio" name="plan" value="annual" checked>
+            <input type="radio" name="plan" value="remindme_annual" checked>
             <span><strong data-i18n="Annual">Annual</strong><small data-i18n="Billed yearly">Billed yearly</small></span>
             <span class="plan-price"><strong id="price-annual">$29.99</strong><small data-i18n="per year">per year</small></span>
           </label>
           <label class="plan-row">
-            <input type="radio" name="plan" value="weekly">
+            <input type="radio" name="plan" value="remindme_weekly">
             <span><strong data-i18n="Weekly">Weekly</strong><small data-i18n="Billed weekly">Billed weekly</small></span>
             <span class="plan-price"><strong id="price-weekly">$0.99</strong><small data-i18n="per week">per week</small></span>
           </label>
@@ -269,14 +269,14 @@
     try {
       const { products } = await bridge.products();
       for (const product of products || []) {
-        const el = document.getElementById(product.id === "annual" ? "price-annual" : product.id === "weekly" ? "price-weekly" : "");
+        const el = document.getElementById(product.id === "remindme_annual" ? "price-annual" : product.id === "remindme_weekly" ? "price-weekly" : "");
         if (el && product.priceString) el.textContent = product.priceString;
       }
     } catch { /* keep the fixed display prices */ }
   })();
 
   purchaseButton.addEventListener("click", async () => {
-    const plan = document.querySelector('input[name="plan"]:checked')?.value || "annual";
+    const plan = document.querySelector('input[name="plan"]:checked')?.value || "remindme_annual";
     const bridge = subscriptionBridge();
     if (!bridge?.purchase) {
       showStatus(purchaseStatus, pt("Subscriptions are unavailable in this version."));

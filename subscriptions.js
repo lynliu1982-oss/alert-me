@@ -1,6 +1,6 @@
 import { Capacitor, registerPlugin } from "@capacitor/core";
 
-// StoreKit bridge for the Remind Me subscription (products "annual" and "weekly").
+// StoreKit bridge for the Remind Me subscription (products "remindme_annual" and "remindme_weekly").
 // The native plugin is ShijiSubscriptionPlugin (iOS, StoreKit 2). On the web there
 // is no StoreKit, so every call resolves to "not subscribed / unavailable" and the
 // app falls back to the local subscribed flag (localStorage "alterme-subscribed").
