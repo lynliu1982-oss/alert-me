@@ -10,7 +10,8 @@ class ShijiWeatherPlugin: CAPPlugin, CAPBridgedPlugin {
     let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "getLocationAuthorization", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "getCurrent", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "openSettings", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "openSettings", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "openLegalAttribution", returnType: CAPPluginReturnPromise)
     ]
 
     @MainActor private lazy var location = WeatherLocation()
@@ -73,6 +74,17 @@ class ShijiWeatherPlugin: CAPPlugin, CAPBridgedPlugin {
     @objc func openSettings(_ call: CAPPluginCall) {
         Task { @MainActor in
             if let url = URL(string: UIApplication.openSettingsURLString) {
+                await UIApplication.shared.open(url)
+            }
+            call.resolve()
+        }
+    }
+
+    // WeatherKit Guideline 5.2.5: the legal attribution page must open
+    // externally when the attribution is tapped.
+    @objc func openLegalAttribution(_ call: CAPPluginCall) {
+        Task { @MainActor in
+            if let url = URL(string: "https://weatherkit.apple.com/legal-attribution.html") {
                 await UIApplication.shared.open(url)
             }
             call.resolve()

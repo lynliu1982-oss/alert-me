@@ -223,8 +223,9 @@
   .weather-button{border:0;background:none;padding:0 2px;min-height:36px;max-inline-size:100%;color:var(--accent);font:inherit;font-size:12px;font-weight:650;text-align:start}
   .current-weather{font-size:13px;font-weight:650;color:var(--accent);white-space:nowrap}
   .current-weather .weather-icon{width:17px;height:17px;object-fit:contain}
-  .weather-credit{display:inline-flex;align-items:center;min-height:28px}
+  .weather-credit{display:inline-flex;align-items:center;min-height:36px;padding:10px 8px;margin:-10px -8px;cursor:pointer}
   .weather-credit img{width:auto;height:12px}
+  .weather-legal-link{display:inline-block;padding:6px 0;color:var(--accent);font-weight:650}
   .date-weather [hidden]{display:none}
   .filters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:100%;gap:clamp(4px,1.3vw,8px)}
   .filters .filter{min-block-size:44px;padding:0 2px;font-size:clamp(11px,3.15vw,14px)}
@@ -284,7 +285,7 @@
         <time class="header-date" id="header-date"></time>
         <button class="weather-button" id="weather-button" type="button" hidden>Weather</button>
         <span class="current-weather" id="current-weather" role="status" hidden><img class="weather-icon" alt="" hidden><span></span></span>
-        <a class="weather-credit" id="weather-credit" target="_blank" rel="noopener noreferrer" hidden><img alt="Apple Weather"></a>
+        <a class="weather-credit" id="weather-credit" href="https://weatherkit.apple.com/legal-attribution.html" target="_blank" rel="noopener noreferrer" aria-label="Apple Weather legal attribution" hidden><img alt="Apple Weather"></a>
       </div>
       <button class="manual-add" id="manual-add" type="button"><span aria-hidden="true">＋</span>Add Event</button>
     </div>
@@ -440,6 +441,7 @@
       <legend>Weather</legend>
       <label class="settings-switch-row"><span>Show weather next to date</span><input id="weather-setting" type="checkbox" role="switch" disabled></label>
       <p class="weather-settings-status" id="weather-build-status">Weather is unavailable in this build.</p>
+      <p class="weather-settings-status"><a class="weather-legal-link" id="weather-legal-link" href="https://weatherkit.apple.com/legal-attribution.html" target="_blank" rel="noopener noreferrer">Apple Weather Legal Attribution</a></p>
     </fieldset>
     <fieldset class="settings-group">
       <legend>New reminders</legend>
@@ -484,6 +486,7 @@
     "No location for weather": "未开启定位",
     "Checking Weather…": "正在查询天气…",
     "Retry Weather": "重试天气",
+    "Apple Weather Legal Attribution": "Apple Weather 法律归属",
     "Enable location for live weather. Opens Settings.": "开启定位，查看实时天气。打开系统设置。",
   "Filter reminders": "筛选提醒",
   "All": "全部",
@@ -622,6 +625,7 @@
     "No location for weather": "Sin ubicación",
     "Checking Weather…": "Consultando el tiempo…",
     "Retry Weather": "Reintentar",
+    "Apple Weather Legal Attribution": "Atribución legal de Apple Weather",
     "Enable location for live weather. Opens Settings.": "Activa la ubicación para ver el tiempo. Abre los ajustes.",
     "Filter reminders": "Filtrar recordatorios",
     "All": "Todo",
@@ -764,6 +768,7 @@
     "No location for weather": "Localisation désactivée",
     "Checking Weather…": "Chargement de la météo…",
     "Retry Weather": "Réessayer",
+    "Apple Weather Legal Attribution": "Mentions légales Apple Weather",
     "Enable location for live weather. Opens Settings.": "Activez la localisation pour afficher la météo. Ouvre les réglages.",
     "Filter reminders": "Filtrer les rappels",
     "All": "Tout",
@@ -906,6 +911,7 @@
     "No location for weather": "Standort fehlt",
     "Checking Weather…": "Wetter wird geladen…",
     "Retry Weather": "Erneut versuchen",
+    "Apple Weather Legal Attribution": "Apple Weather – rechtliche Hinweise",
     "Enable location for live weather. Opens Settings.": "Standort für Wetterdaten aktivieren. Öffnet die Einstellungen.",
     "Filter reminders": "Erinnerungen filtern",
     "All": "Alle",
@@ -1048,6 +1054,7 @@
     "No location for weather": "位置情報なし",
     "Checking Weather…": "天気を取得中…",
     "Retry Weather": "再試行",
+    "Apple Weather Legal Attribution": "Apple Weather の法的帰属",
     "Enable location for live weather. Opens Settings.": "天気を表示するには位置情報を有効にしてください。設定を開きます。",
     "Filter reminders": "リマインダーを絞り込む",
     "All": "すべて",
@@ -1190,6 +1197,7 @@
     "No location for weather": "Sem localização",
     "Checking Weather…": "Consultando o clima…",
     "Retry Weather": "Tentar novamente",
+    "Apple Weather Legal Attribution": "Atribuição legal do Apple Weather",
     "Enable location for live weather. Opens Settings.": "Ative a localização para ver o clima. Abre os ajustes.",
     "Filter reminders": "Filtrar lembretes",
     "All": "Todos",
@@ -1440,6 +1448,17 @@
   const weatherCredit = document.querySelector("#weather-credit");
   const weatherMark = weatherCredit.querySelector("img");
   const weatherRefreshInterval = 15 * 60 * 1000;
+  // WeatherKit legal attribution must open externally; target=_blank alone is
+  // unreliable in the native shell, so route taps through the native plugin.
+  for (const link of [weatherCredit, document.querySelector("#weather-legal-link")]) {
+    link?.addEventListener("click", event => {
+      if (!weather?.openLegalAttribution) return;
+      event.preventDefault();
+      void weather.openLegalAttribution().catch(() => {
+        window.open("https://weatherkit.apple.com/legal-attribution.html", "_blank", "noopener");
+      });
+    });
+  }
   let weatherState;
   let weatherBusy = false;
   let weatherAuthorization;
