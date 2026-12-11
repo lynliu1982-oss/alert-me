@@ -25,7 +25,7 @@
 	<key>AlterMeDisplayVersion</key>
 	<string>$(ALTERME_DISPLAY_VERSION)</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Remind Me uses your approximate location to show the local weather next to the date.</string>
+	<string>Remind Me uses your location only to show local weather next to the date. Location is optional — reminders work fully without it.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Remind Me uses the microphone to turn spoken reminders into text.</string>
 	<key>NSAlarmKitUsageDescription</key>

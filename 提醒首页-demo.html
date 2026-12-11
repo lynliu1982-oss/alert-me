@@ -441,6 +441,7 @@
       <legend>Weather</legend>
       <label class="settings-switch-row"><span>Show weather next to date</span><input id="weather-setting" type="checkbox" role="switch" disabled></label>
       <p class="weather-settings-status" id="weather-build-status">Weather is unavailable in this build.</p>
+      <p class="weather-settings-status">Location is optional and only used to show local weather. Reminders work fully without it.</p>
       <p class="weather-settings-status"><a class="weather-legal-link" id="weather-legal-link" href="https://weatherkit.apple.com/legal-attribution.html" target="_blank" rel="noopener noreferrer">Apple Weather Legal Attribution</a></p>
     </fieldset>
     <fieldset class="settings-group">
@@ -452,13 +453,6 @@
       <legend>Calendar</legend>
       <label class="settings-switch-row"><span>Sync reminders to Calendar</span><input type="checkbox" role="switch" data-calendar-sync="master"></label>
     </fieldset>
-  </form>
-</dialog>
-<dialog id="weather-permission" aria-labelledby="weather-permission-heading" aria-describedby="weather-permission-message">
-  <form method="dialog">
-    <div class="editor-head"><h2 id="weather-permission-heading">Location Required</h2><button class="close" type="submit" value="cancel" aria-label="Close">×</button></div>
-    <p class="weather-settings-status" id="weather-permission-message">Location access is off, so Remind Me can’t get your local weather.</p>
-    <div class="editor-foot"><button class="save" id="weather-permission-allow" type="submit" value="allow">Enable Location</button></div>
   </form>
 </dialog>
 <script>
@@ -478,16 +472,12 @@
     "Calendar cleanup is pending.": "日历事件尚未删除，App 会重试。",
     "Some system alarms could not be canceled.": "部分系统闹钟尚未取消，请检查权限后重新打开应用。",
     "Show weather next to date": "在日期旁显示天气",
+    "Show Weather": "显示天气",
+    "Location is optional and only used to show local weather. Reminders work fully without it.": "定位是可选的，仅用于显示当地天气。不开启定位，提醒功能完全不受影响。",
     "Weather is unavailable in this build.": "当前测试版暂未开通实时天气。",
-    "Enable Location": "开启定位",
-    "Location Required": "需要定位权限",
-    "Location access is off, so Remind Me can’t get your local weather.": "当前没有定位权限，无法获取当地天气。",
-    "Open Settings for Weather": "前往系统设置",
-    "No location for weather": "未开启定位",
     "Checking Weather…": "正在查询天气…",
     "Retry Weather": "重试天气",
     "Apple Weather Legal Attribution": "Apple Weather 法律归属",
-    "Enable location for live weather. Opens Settings.": "开启定位，查看实时天气。打开系统设置。",
   "Filter reminders": "筛选提醒",
   "All": "全部",
   "Upcoming": "待提醒",
@@ -617,16 +607,12 @@
   "es-ES": {
     "Weather": "Tiempo",
     "Show weather next to date": "Mostrar el tiempo junto a la fecha",
+    "Show Weather": "Mostrar el tiempo",
+    "Location is optional and only used to show local weather. Reminders work fully without it.": "La ubicación es opcional y solo se usa para mostrar el tiempo local. Los recordatorios funcionan por completo sin ella.",
     "Weather is unavailable in this build.": "El tiempo no está disponible en esta versión.",
-    "Enable Location": "Activar ubicación",
-    "Location Required": "Se requiere ubicación",
-    "Location access is off, so Remind Me can’t get your local weather.": "Sin ubicación no podemos mostrar el tiempo local.",
-    "Open Settings for Weather": "Abrir ajustes de ubicación",
-    "No location for weather": "Sin ubicación",
     "Checking Weather…": "Consultando el tiempo…",
     "Retry Weather": "Reintentar",
     "Apple Weather Legal Attribution": "Atribución legal de Apple Weather",
-    "Enable location for live weather. Opens Settings.": "Activa la ubicación para ver el tiempo. Abre los ajustes.",
     "Filter reminders": "Filtrar recordatorios",
     "All": "Todo",
     "Upcoming": "Próximos",
@@ -760,16 +746,12 @@
   "fr-FR": {
     "Weather": "Météo",
     "Show weather next to date": "Afficher la météo près de la date",
+    "Show Weather": "Afficher la météo",
+    "Location is optional and only used to show local weather. Reminders work fully without it.": "La localisation est facultative et sert uniquement à afficher la météo locale. Les rappels fonctionnent pleinement sans elle.",
     "Weather is unavailable in this build.": "La météo est indisponible dans cette version.",
-    "Enable Location": "Activer la localisation",
-    "Location Required": "Localisation requise",
-    "Location access is off, so Remind Me can’t get your local weather.": "Sans localisation, la météo locale est indisponible.",
-    "Open Settings for Weather": "Ouvrir les réglages de localisation",
-    "No location for weather": "Localisation désactivée",
     "Checking Weather…": "Chargement de la météo…",
     "Retry Weather": "Réessayer",
     "Apple Weather Legal Attribution": "Mentions légales Apple Weather",
-    "Enable location for live weather. Opens Settings.": "Activez la localisation pour afficher la météo. Ouvre les réglages.",
     "Filter reminders": "Filtrer les rappels",
     "All": "Tout",
     "Upcoming": "À venir",
@@ -903,16 +885,12 @@
   "de-DE": {
     "Weather": "Wetter",
     "Show weather next to date": "Wetter neben dem Datum anzeigen",
+    "Show Weather": "Wetter anzeigen",
+    "Location is optional and only used to show local weather. Reminders work fully without it.": "Der Standort ist optional und wird nur für das lokale Wetter verwendet. Erinnerungen funktionieren auch ohne Standort uneingeschränkt.",
     "Weather is unavailable in this build.": "Wetterdaten sind in dieser Version nicht verfügbar.",
-    "Enable Location": "Standort aktivieren",
-    "Location Required": "Standort erforderlich",
-    "Location access is off, so Remind Me can’t get your local weather.": "Ohne Standortzugriff können keine Wetterdaten angezeigt werden.",
-    "Open Settings for Weather": "Standorteinstellungen öffnen",
-    "No location for weather": "Standort fehlt",
     "Checking Weather…": "Wetter wird geladen…",
     "Retry Weather": "Erneut versuchen",
     "Apple Weather Legal Attribution": "Apple Weather – rechtliche Hinweise",
-    "Enable location for live weather. Opens Settings.": "Standort für Wetterdaten aktivieren. Öffnet die Einstellungen.",
     "Filter reminders": "Erinnerungen filtern",
     "All": "Alle",
     "Upcoming": "Anstehend",
@@ -1046,16 +1024,12 @@
   "ja-JP": {
     "Weather": "天気",
     "Show weather next to date": "日付の横に天気を表示",
+    "Show Weather": "天気を表示",
+    "Location is optional and only used to show local weather. Reminders work fully without it.": "位置情報は任意で、現地の天気表示にのみ使います。位置情報をオフにしても、リマインダーはすべて使えます。",
     "Weather is unavailable in this build.": "このバージョンでは天気を表示できません。",
-    "Enable Location": "位置情報を有効にする",
-    "Location Required": "位置情報が必要です",
-    "Location access is off, so Remind Me can’t get your local weather.": "位置情報へのアクセスがオフのため、天気を取得できません。",
-    "Open Settings for Weather": "位置情報の設定を開く",
-    "No location for weather": "位置情報なし",
     "Checking Weather…": "天気を取得中…",
     "Retry Weather": "再試行",
     "Apple Weather Legal Attribution": "Apple Weather の法的帰属",
-    "Enable location for live weather. Opens Settings.": "天気を表示するには位置情報を有効にしてください。設定を開きます。",
     "Filter reminders": "リマインダーを絞り込む",
     "All": "すべて",
     "Upcoming": "予定",
@@ -1189,16 +1163,12 @@
   "pt-BR": {
     "Weather": "Clima",
     "Show weather next to date": "Mostrar o clima ao lado da data",
+    "Show Weather": "Mostrar o clima",
+    "Location is optional and only used to show local weather. Reminders work fully without it.": "A localização é opcional e só é usada para mostrar o clima local. Os lembretes funcionam totalmente sem ela.",
     "Weather is unavailable in this build.": "O clima não está disponível nesta versão.",
-    "Enable Location": "Ativar localização",
-    "Location Required": "Localização necessária",
-    "Location access is off, so Remind Me can’t get your local weather.": "Sem acesso à localização, o clima local não está disponível.",
-    "Open Settings for Weather": "Abrir ajustes de localização",
-    "No location for weather": "Sem localização",
     "Checking Weather…": "Consultando o clima…",
     "Retry Weather": "Tentar novamente",
     "Apple Weather Legal Attribution": "Atribuição legal do Apple Weather",
-    "Enable location for live weather. Opens Settings.": "Ative a localização para ver o clima. Abre os ajustes.",
     "Filter reminders": "Filtrar lembretes",
     "All": "Todos",
     "Upcoming": "A seguir",
@@ -1462,23 +1432,23 @@
   let weatherState;
   let weatherBusy = false;
   let weatherAuthorization;
-  const weatherPermission = document.querySelector("#weather-permission");
-  const weatherPermissionAllow = document.querySelector("#weather-permission-allow");
   let lastWeatherAttempt = 0;
 
   function updateWeatherSwitch(state) {
     if (weatherAuthorization !== state) lastWeatherAttempt = 0;
     weatherAuthorization = state;
-    const wantsWeather = localStorage.getItem(weatherKey) !== "off";
+    // Weather is opt-in: fresh installs default OFF (no key means off).
+    const wantsWeather = localStorage.getItem(weatherKey) === "on";
     weatherSetting.checked = state === "authorized" && wantsWeather;
     if (weatherSetting.checked) return;
     currentWeather.hidden = weatherCredit.hidden = true;
-    weatherButton.hidden = !(wantsWeather && (state === "denied" || state === "permissionRequired"));
+    // Header button only while permission has never been asked: tapping it
+    // goes straight to the system permission prompt, with no pre-prompt.
+    // Once denied, no button: the user re-enables weather from the
+    // Settings toggle, which opens system Settings directly.
+    weatherButton.hidden = !(wantsWeather && state === "permissionRequired");
     weatherButton.removeAttribute("aria-label");
-    weatherButton.textContent = tr(state === "denied" ? "No location for weather" : "Enable Location");
-    if (state === "denied") {
-      weatherButton.setAttribute("aria-label", tr("Enable location for live weather. Opens Settings."));
-    }
+    weatherButton.textContent = tr("Show Weather");
   }
 
   async function syncWeatherAuthorization() {
@@ -1548,28 +1518,40 @@
   }
 
   if (weather) {
-    weatherPermission.addEventListener("close", () => {
-      if (weatherPermission.returnValue === "allow") enableWeatherLocation();
-    });
     weatherSetting.addEventListener("change", async () => {
       if (!weatherSetting.checked) {
         localStorage.setItem(weatherKey, "off");
         updateWeatherSwitch(weatherAuthorization);
         return;
       }
-      if (weatherAuthorization !== "authorized") {
-        weatherSetting.checked = false;
-        await syncWeatherAuthorization();
-      }
+      // Turning weather on goes straight to the system permission prompt
+      // (or to system Settings if already denied) — no custom pre-prompt.
       if (weatherAuthorization === "authorized") {
         localStorage.setItem(weatherKey, "on");
         updateWeatherSwitch(weatherAuthorization);
         lastWeatherAttempt = 0;
         void refreshWeather();
-      } else if (weatherAuthorization === "denied" || weatherAuthorization === "permissionRequired") {
-        weatherPermission.returnValue = "";
-        weatherPermissionAllow.textContent = tr(weatherAuthorization === "denied" ? "Open Settings for Weather" : "Enable Location");
-        if (!weatherPermission.open) weatherPermission.showModal();
+        return;
+      }
+      weatherSetting.checked = false;
+      if (weatherAuthorization === "denied") {
+        localStorage.setItem(weatherKey, "on");
+        lastWeatherAttempt = 0;
+        void weather.openSettings().catch(() => {});
+        return;
+      }
+      await syncWeatherAuthorization();
+      if (weatherAuthorization === "authorized") {
+        localStorage.setItem(weatherKey, "on");
+        updateWeatherSwitch(weatherAuthorization);
+        lastWeatherAttempt = 0;
+        void refreshWeather();
+      } else if (weatherAuthorization === "denied") {
+        localStorage.setItem(weatherKey, "on");
+        void weather.openSettings().catch(() => {});
+      } else {
+        localStorage.setItem(weatherKey, "on");
+        void refreshWeather(true);
       }
     });
     weatherButton.addEventListener("click", () => {
