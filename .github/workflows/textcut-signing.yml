@@ -6,10 +6,16 @@ permissions:
   contents: read
 jobs:
   check:
-    runs-on: ubuntu-latest
+    runs-on: macos-26
     steps:
-      - name: Verify TextCut registration and signing availability
+      - uses: actions/checkout@v6
+        with:
+          repository: lynliu1982-oss/TextCut
+          ref: 184c315a590a33ac54a636dbf155c6080ed10735
+          persist-credentials: false
+      - name: Register TextCut and prepare distribution profile
         env:
+          PASS: ${{ secrets.SIGNING_CERT_PASSWORD || secrets.ADHOC_CERT_PASSWORD || secrets.IOS_DISTRIBUTION_P12_PASSWORD }}
           KID: ${{ secrets.ASC_KEY_ID }}
           ISS: ${{ secrets.ASC_ISSUER_ID }}
           KEY: ${{ secrets.ASC_KEY_P8 || secrets.ASC_PRIVATE_KEY }}
@@ -25,10 +31,55 @@ jobs:
           const body=enc({alg:"ES256",kid:KID,typ:"JWT"})+"."+enc({iss:ISS,iat:now-10,exp:now+600,aud:"appstoreconnect-v1"})
           const jwt=body+"."+require("crypto").sign("sha256",Buffer.from(body),{key:key.includes("BEGIN")?key:Buffer.from(key,"base64"),dsaEncoding:"ieee-p1363"}).toString("base64url")
           const bundle="com.lennywang1331.textcut"
-          async function check(route){
-            const res=await fetch("https://api.appstoreconnect.apple.com/v1/"+route+bundle,{headers:{Authorization:"Bearer "+jwt}})
+          const fs=require('fs'),cp=require('child_process')
+          async function api(route,data){
+            const res=await fetch("https://api.appstoreconnect.apple.com/v1/"+route,{method:data?"POST":"GET",headers:{Authorization:"Bearer "+jwt,"Content-Type":"application/json"},body:data?JSON.stringify({data}):undefined})
             const json=await res.json()
-            console.log("Registration",route,res.status,json.data?.length,json.errors?.[0]?.code)
+            if(!res.ok){ console.log("Status",route.split("?")[0],res.status,json.errors?.[0]?.code,json.errors?.[0]?.title);process.exit(1) }
+            return json.data
           }
-          Promise.all([check("apps?filter[bundleId]="),check("bundleIds?filter[identifier]=")]).catch(()=>process.exit(1))
+          async function prepare(){
+            let [id]=await api("bundleIds?filter[identifier]="+bundle)
+            if(!id)id=await api("bundleIds",{type:"bundleIds",attributes:{identifier:bundle,platform:"IOS",name:"TextCut iOS"}})
+            console.log("Bundle registered",id.attributes.identifier)
+            const certs=await api("certificates?limit=200")
+            let pem
+            for(const flags of [[],["-legacy"]]){
+              const p=cp.spawnSync("openssl",["pkcs12","-clcerts","-nokeys","-passin","env:PASS",...flags],{input:Buffer.from(CERT,"base64")})
+              if(p.status===0){pem=p.stdout;break}
+            }
+            if(!pem){console.log("Certificate password or format mismatch");process.exit(1)}
+            const dist=new (require('crypto').X509Certificate)(pem)
+            const cert=certs.find(c=>Buffer.from(c.attributes.certificateContent||"","base64").equals(dist.raw))
+            if(!cert){console.log("Certificate not matched");process.exit(1)}
+            console.log("Certificate matched",cert.attributes.certificateType)
+            const name="TextCut App Store "+cert.id
+            let [profile]=await api("profiles?filter[name]="+encodeURIComponent(name)+"&filter[profileState]=ACTIVE")
+            if(!profile)profile=await api("profiles",{type:"profiles",attributes:{profileType:"IOS_APP_STORE",name},relationships:{bundleId:{data:{type:"bundleIds",id:id.id}},certificates:{data:[{type:"certificates",id:cert.id}]}}})
+            fs.writeFileSync(process.env.RUNNER_TEMP+"/textcut.profile",profile.attributes.profileContent,{mode:0o600})
+            console.log("Profile ready",profile.attributes.profileState)
+            const apps=await api("apps?filter[bundleId]="+bundle)
+            console.log("App records",apps.length)
+            fs.appendFileSync(process.env.GITHUB_ENV,"REGISTERED="+apps.length+"\n")
+          }
+          prepare().catch(e=>{console.log("Status",e.name);process.exit(1)})
           JS
+      - run: |
+          brew install xcodegen
+          swift Icon.swift
+          xcodegen generate
+      - name: Sign TextCut and upload if registered
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_KEY_P8 || secrets.ASC_PRIVATE_KEY }}
+          CERT: ${{ secrets.SIGNING_CERT_P12 || secrets.ADHOC_CERT_P12 || secrets.IOS_DISTRIBUTION_P12_BASE64 }}
+          PASS: ${{ secrets.SIGNING_CERT_PASSWORD || secrets.ADHOC_CERT_PASSWORD || secrets.IOS_DISTRIBUTION_P12_PASSWORD }}
+        run: |
+          export PROFILE="$(cat "$RUNNER_TEMP/textcut.profile")"
+          sed -i '' '/^xcrun altool/i\
+          codesign --verify --deep --strict "$tmp/TextCut.xcarchive/Products/Applications/TextCut.app"\
+          echo "Signing verified"\
+          if [[ "$REGISTERED" != "1" ]]; then echo "App record required"; exit 1; fi
+          ' release.sh
+          bash release.sh
