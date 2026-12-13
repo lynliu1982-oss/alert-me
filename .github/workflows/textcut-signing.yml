@@ -1,0 +1,34 @@
+name: TextCut signing preflight
+on:
+  push:
+    branches: [codex/textcut-signing]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify TextCut registration and signing availability
+        env:
+          KID: ${{ secrets.ASC_KEY_ID }}
+          ISS: ${{ secrets.ASC_ISSUER_ID }}
+          KEY: ${{ secrets.ASC_KEY_P8 || secrets.ASC_PRIVATE_KEY }}
+          CERT: ${{ secrets.SIGNING_CERT_P12 || secrets.ADHOC_CERT_P12 || secrets.IOS_DISTRIBUTION_P12_BASE64 }}
+        run: |
+          node <<'JS'
+          const {KID,ISS,KEY,CERT}=process.env
+          console.log("Distribution configured:",!!CERT,"API configured:",!!(KID&&ISS&&KEY))
+          if(!KID||!ISS||!KEY)process.exit(1)
+          const key=KEY.trim().replace(/\\n/g,"\n")
+          const enc=x=>Buffer.from(JSON.stringify(x)).toString("base64url")
+          const now=Math.floor(Date.now()/1000)
+          const body=enc({alg:"ES256",kid:KID,typ:"JWT"})+"."+enc({iss:ISS,iat:now-10,exp:now+600,aud:"appstoreconnect-v1"})
+          const jwt=body+"."+require("crypto").sign("sha256",Buffer.from(body),{key:key.includes("BEGIN")?key:Buffer.from(key,"base64"),dsaEncoding:"ieee-p1363"}).toString("base64url")
+          const bundle="com.lennywang1331.textcut"
+          async function check(route){
+            const res=await fetch("https://api.appstoreconnect.apple.com/v1/"+route+bundle,{headers:{Authorization:"Bearer "+jwt}})
+            const json=await res.json()
+            console.log("Registration",route,res.status,json.data?.length,json.errors?.[0]?.code)
+          }
+          Promise.all([check("apps?filter[bundleId]="),check("bundleIds?filter[identifier]=")]).catch(()=>process.exit(1))
+          JS
