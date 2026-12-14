@@ -11,7 +11,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           repository: lynliu1982-oss/TextCut
-          ref: be846c0ceef0dd5bfa031b9e004156561194f8a3
+          ref: 4d805a7fdd41fc1acedaf69131a765b21e36f87b
           persist-credentials: false
       - name: Register TextCut and prepare distribution profile
         env:
