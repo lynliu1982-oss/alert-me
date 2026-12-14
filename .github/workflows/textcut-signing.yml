@@ -11,7 +11,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           repository: lynliu1982-oss/TextCut
-          ref: 184c315a590a33ac54a636dbf155c6080ed10735
+          ref: be846c0ceef0dd5bfa031b9e004156561194f8a3
           persist-credentials: false
       - name: Register TextCut and prepare distribution profile
         env:
@@ -65,6 +65,8 @@ jobs:
           prepare().catch(e=>{console.log("Status",e.name);process.exit(1)})
           JS
       - run: |
+          swiftc Sources/SpeechLanguage.swift Tests/main.swift -o "$RUNNER_TEMP/check-language"
+          "$RUNNER_TEMP/check-language"
           brew install xcodegen
           swift Icon.swift
           xcodegen generate
@@ -83,3 +85,49 @@ jobs:
           if [[ "$REGISTERED" != "1" ]]; then echo "App record required"; exit 1; fi
           ' release.sh
           bash release.sh
+
+      - name: Verify internal TestFlight distribution
+        env:
+          KID: ${{ secrets.ASC_KEY_ID }}
+          ISS: ${{ secrets.ASC_ISSUER_ID }}
+          KEY: ${{ secrets.ASC_KEY_P8 || secrets.ASC_PRIVATE_KEY }}
+        run: |
+          node <<'JS'
+          const {KID,ISS,KEY,CERT}=process.env
+
+          if(!KID||!ISS||!KEY)process.exit(1)
+          const key=KEY.trim().replace(/\\n/g,"\n")
+          const enc=x=>Buffer.from(JSON.stringify(x)).toString("base64url")
+          const now=Math.floor(Date.now()/1000)
+          const body=enc({alg:"ES256",kid:KID,typ:"JWT"})+"."+enc({iss:ISS,iat:now-10,exp:now+600,aud:"appstoreconnect-v1"})
+          const jwt=body+"."+require("crypto").sign("sha256",Buffer.from(body),{key:key.includes("BEGIN")?key:Buffer.from(key,"base64"),dsaEncoding:"ieee-p1363"}).toString("base64url")
+          const bundle="com.lennywang1331.textcut"
+          const fs=require('fs'),cp=require('child_process')
+          async function api(route,data){
+            const res=await fetch("https://api.appstoreconnect.apple.com/v1/"+route,{method:data?"POST":"GET",headers:{Authorization:"Bearer "+jwt,"Content-Type":"application/json"},body:data?JSON.stringify({data}):undefined})
+            const json=await res.json()
+            if(!res.ok){ console.log("Status",route.split("?")[0],res.status,json.errors?.[0]?.code,json.errors?.[0]?.title);process.exit(1) }
+            return json.data
+          }
+          async function verify(){
+            const version=process.env.GITHUB_RUN_NUMBER+'.'+process.env.GITHUB_RUN_ATTEMPT
+            const groups=await api('apps/6846963448/betaGroups')
+            const g=groups.find(x=>x.attributes.isInternalGroup&&x.attributes.name==='TextCut Internal')
+            for(let i=0;i<32;i++){
+              const builds=await api('apps/6846963448/builds?limit=20')
+              const b=builds.find(x=>x.attributes.version===version)
+              console.log('State', version,b?.attributes.processingState)
+              if(b?.attributes.processingState==='VALID'){
+                const linked=await api('betaGroups/'+g.id+'/builds')
+                if(linked.some(x=>x.id===b.id)){
+                  const detail=await api('builds/'+b.id+'/buildBetaDetail')
+                  console.log("Verified internal",version,detail.attributes.internalBuildState)
+                  return
+                }
+              }
+              await new Promise(r=>setTimeout(r,15000))
+            }
+            process.exit(1)
+          }
+          verify().catch(()=>process.exit(1))
+          JS
