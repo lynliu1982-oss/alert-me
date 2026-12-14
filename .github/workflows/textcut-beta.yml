@@ -37,12 +37,7 @@ jobs:
           async function run(){
            const rec=await api('apps/'+app)
            if(rec.attributes.bundleId!==bundle)throw Error()
-           let builds=[]
-           for(let i=0;i<30;i++){
-             builds=await api(apps(app)+'builds?limit=10')
-             if(builds.some(b=>b.attributes.version==='2.3'&&b.attributes.processingState!=='PROCESSING'))break
-             await new Promise(resolve=>setTimeout(resolve,12000))
-           }
+           let builds=await api(apps(app)+'builds?limit=10')
            for(const b of builds) console.log("Build",b.attributes.version,b.attributes.processingState)
            const group=(await api(apps(app)+'betaGroups')).find(x=>!x.attributes.isInternalGroup&&x.attributes.name==='TextCut External')
            if(!group){console.log('Missing group');return}
@@ -53,7 +48,7 @@ jobs:
            const meta=await api(path+'/betaBuildLocalizations')
            if(!meta.length)await api('betaBuildLocalizations',{type:'betaBuildLocalizations',attributes:{locale:'zh-Hans',whatsNew:'请测试导入或拍摄口播视频、语音识别、删句预览、字幕同步与导出。'},relationships:{build:rel('builds',build.id)}})
            const existing=await api(route+'/builds')
-           if(!existing.find(b=>b.id===build.id))await api(route+'/relationships/builds',[{type:'builds',id:build.id}])
+           if(!existing.find(b=>b.id===build.id))await api(path+'/relationships/betaGroups',[{type:'betaGroups',id:group.id}])
            console.log('Linked build',build.attributes.version)
            const detail=await api(path+'/buildBetaDetail')
            console.log('Beta state',detail.attributes.externalBuildState)
