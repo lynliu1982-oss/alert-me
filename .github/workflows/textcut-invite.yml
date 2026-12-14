@@ -61,7 +61,7 @@ jobs:
           console.log("State build",a.version,a.minOsVersion,a.expired,a.expirationDate)
           }
           if(t){
-          const bs=await api('betaTesters/'+t.id+'/builds?filter[app]='+app)
+          const bs=await api('betaTesters/'+t.id+'/builds?limit=200')
           console.log("Verified builds",bs.filter(x=>builds.some(b=>x.id===b.id)).map(x=>x.attributes.version))
           }
           }
