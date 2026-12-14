@@ -1,0 +1,66 @@
+name: TextCut beta setup
+on:
+  push:
+    branches: [codex/textcut-signing]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Configure TextCut beta
+        env:
+          KID: ${{ secrets.ASC_KEY_ID }}
+          ISS: ${{ secrets.ASC_ISSUER_ID }}
+          KEY: ${{ secrets.ASC_KEY_P8 || secrets.ASC_PRIVATE_KEY }}
+        run: |
+          node <<'JS'
+          const {KID,ISS,KEY,CERT}=process.env
+          console.log("Distribution configured:",!!CERT,"API configured:",!!(KID&&ISS&&KEY))
+          if(!KID||!ISS||!KEY)process.exit(1)
+          const key=KEY.trim().replace(/\\n/g,"\n")
+          const enc=x=>Buffer.from(JSON.stringify(x)).toString("base64url")
+          const now=Math.floor(Date.now()/1000)
+          const body=enc({alg:"ES256",kid:KID,typ:"JWT"})+"."+enc({iss:ISS,iat:now-10,exp:now+600,aud:"appstoreconnect-v1"})
+          const jwt=body+"."+require("crypto").sign("sha256",Buffer.from(body),{key:key.includes("BEGIN")?key:Buffer.from(key,"base64"),dsaEncoding:"ieee-p1363"}).toString("base64url")
+          const bundle="com.lennywang1331.textcut"
+          const fs=require('fs'),cp=require('child_process')
+          async function api(route,data,method){
+            const res=await fetch("https://api.appstoreconnect.apple.com/v1/"+route,{method:method||(data?"POST":"GET"),headers:{Authorization:"Bearer "+jwt,"Content-Type":"application/json"},body:data?JSON.stringify({data}):undefined})
+            if(res.status===204)return;const json=await res.json()
+            if(!res.ok){ console.log("Status",route.split("?")[0],res.status,json.errors?.[0]?.code,json.errors?.[0]?.title,json.errors?.[0]?.source?.pointer);process.exit(1) }
+            return json.data
+          }
+          const app='6846963448',old='6841017711'
+          const rel=(type,id)=>({data:{type,id}})
+          const apps=id=>'apps/'+id+'/'
+          async function run(){
+           const rec=await api('apps/'+app)
+           if(rec.attributes.bundleId!==bundle)throw Error()
+           let builds=await api(apps(app)+'builds?limit=10')
+           for(const b of builds) console.log("Build",b.attributes.version,b.attributes.processingState)
+           const src=await api(apps(old)+'betaAppReviewDetail')
+           const target=await api(apps(app)+'betaAppReviewDetail')
+           let attributes={demoAccountRequired:false,notes:'No account required. Import a short video with speech or record a clip, choose a speech language, select transcript lines, confirm removal, preview and export. Camera and microphone access are used for recording.'}
+           for(let k of ['contactFirstName','contactLastName','contactPhone','contactEmail']){
+             if(!src.attributes[k]){console.log('Missing',k);return}
+             attributes[k]=src.attributes[k]
+           }
+           await api('betaAppReviewDetails/'+target.id,{type:'betaAppReviewDetails',id:target.id,attributes},'PATCH')
+           console.log('Review contact saved')
+           const locs=await api(apps(old)+'betaAppLocalizations')
+           const feedbackEmail=locs.find(x=>x.attributes.locale==='en-US'&&x.attributes.feedbackEmail)?.attributes.feedbackEmail||locs.find(x=>x.attributes.feedbackEmail)?.attributes.feedbackEmail
+           if(!feedbackEmail){console.log('Missing feedback');return}
+           const loc=(await api(apps(app)+'betaAppLocalizations')).find(x=>x.attributes.locale.toLowerCase()==='zh-hans')
+           const meta={feedbackEmail,description:'导入或拍摄口播视频，自动识别语音。勾选不想保留的句子或停顿，预览后确认删除，再导出带字幕的视频。请重点测试剪辑衔接、字幕同步和作品播放。'}
+           if(loc)await api('betaAppLocalizations/'+loc.id,{type:loc.type,id:loc.id,attributes:meta},'PATCH')
+           else await api('betaAppLocalizations',{type:'betaAppLocalizations',attributes:{...meta,locale:'zh-Hans'},relationships:{app:rel('apps',app)}})
+           console.log('Metadata saved')
+           let groups=await api(apps(app)+'betaGroups')
+           let group=groups.find(x=>!x.attributes.isInternalGroup&&x.attributes.name==='TextCut External')
+           if(!group)group=await api('betaGroups',{type:'betaGroups',attributes:{name:'TextCut External'},relationships:{app:rel('apps',app)}})
+           console.log('External group ready')
+          
+          }
+          run().catch(e=>{console.log('Exception',e.name);process.exit(1)})
+          JS
