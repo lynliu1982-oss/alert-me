@@ -54,21 +54,16 @@ jobs:
           const u=users[0].attributes
           const email=u.username
           if(!email.includes('@'))return
-          const testers=await api('betaTesters?filter[email]='+encodeURIComponent(email))
-          let t=testers.find(x=>x.attributes.inviteType==='EMAIL')||testers[0]
-          if(!t){
-           t=await api('betaTesters',{type:'betaTesters',attributes:{email,firstName:u.firstName,lastName:u.lastName},relationships:{betaGroups:{data:[{type:'betaGroups',id:internal.id}]}}})
-           console.log('Created tester')
-          }else if(!members.some(x=>x.id===t.id)){
-           const result=await fetch('https://api.appstoreconnect.apple.com/v1/betaTesters/'+t.id+'/relationships/betaGroups',{method:'POST',headers:{Authorization:'Bearer '+jwt,'Content-Type':'application/json'},body:JSON.stringify({data:[{type:'betaGroups',id:internal.id}]})})
-           if(!result.ok){const problem=await result.json();console.log('Status',result.status,problem.errors[0].detail?.replace(/[\w.+-]+@[\w.-]+/g,'[hidden]').replaceAll(email,'[hidden]'));return}
-           console.log('Added tester')
-          }else{
-           await api('betaTesterInvitations',{type:'betaTesterInvitations',relationships:{app:rel('apps',app),betaTester:rel('betaTesters',t.id)}})
-           console.log('Resent invitation')
+          const t=members.find(x=>x.attributes.email?.toLowerCase()===email.toLowerCase())
+          console.log("Matched owner",!!t)
+          for(const b of builds){
+          const a=b.attributes
+          console.log("State build",a.version,a.minOsVersion,a.expired,a.expirationDate)
           }
-          console.log('Verified membership',(await api(route+'/betaTesters')).some(x=>x.id===t.id))
-          
+          if(t){
+          const bs=await api('betaTesters/'+t.id+'/builds?filter[app]='+app)
+          console.log("Verified builds",bs.filter(x=>builds.some(b=>x.id===b.id)).map(x=>x.attributes.version))
+          }
           }
           run().catch(e=>{console.log('Exception',e.name);process.exit(1)})
           JS
