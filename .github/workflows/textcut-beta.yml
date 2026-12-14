@@ -1,7 +1,7 @@
 name: TextCut beta setup
 on:
   push:
-    branches: [codex/textcut-signing]
+    branches: [codex/textcut-beta]
 permissions:
   contents: read
 jobs:
@@ -39,27 +39,25 @@ jobs:
            if(rec.attributes.bundleId!==bundle)throw Error()
            let builds=await api(apps(app)+'builds?limit=10')
            for(const b of builds) console.log("Build",b.attributes.version,b.attributes.processingState)
-           const src=await api(apps(old)+'betaAppReviewDetail')
-           const target=await api(apps(app)+'betaAppReviewDetail')
-           let attributes={demoAccountRequired:false,notes:'No account required. Import a short video with speech or record a clip, choose a speech language, select transcript lines, confirm removal, preview and export. Camera and microphone access are used for recording.'}
-           for(let k of ['contactFirstName','contactLastName','contactPhone','contactEmail']){
-             if(!src.attributes[k]){console.log('Missing',k);return}
-             attributes[k]=src.attributes[k]
+           const group=(await api(apps(app)+'betaGroups')).find(x=>!x.attributes.isInternalGroup&&x.attributes.name==='TextCut External')
+           if(!group){console.log('Missing group');return}
+           const route='betaGroups/'+group.id
+           const build=builds.find(b=>b.attributes.processingState==='VALID'&&b.attributes.version.startsWith('2.'))
+           if(!build)return
+           const path='builds/'+build.id
+           const meta=await api(path+'/betaBuildLocalizations')
+           if(!meta.length)await api('betaBuildLocalizations',{type:'betaBuildLocalizations',attributes:{locale:'zh-Hans',whatsNew:'请测试导入或拍摄口播视频、语音识别、删句预览、字幕同步与导出。'},relationships:{build:rel('builds',build.id)}})
+           const existing=await api(route+'/builds')
+           if(!existing.find(b=>b.id===build.id))await api(route+'/relationships/builds',[{type:'builds',id:build.id}])
+           console.log('Linked build',build.attributes.version)
+           const detail=await api(path+'/buildBetaDetail')
+           console.log('Beta state',detail.attributes.externalBuildState)
+           if(['READY_FOR_BETA_SUBMISSION','READY_FOR_BETA_TESTING'].includes(detail.attributes.externalBuildState)&&detail.attributes.externalBuildState!=='READY_FOR_BETA_TESTING'){
+             const submission=await api('betaAppReviewSubmissions',{type:'betaAppReviewSubmissions',relationships:{build:rel('builds',build.id)}})
+             console.log('Result',submission.attributes.betaReviewState)
            }
-           await api('betaAppReviewDetails/'+target.id,{type:'betaAppReviewDetails',id:target.id,attributes},'PATCH')
-           console.log('Review contact saved')
-           const locs=await api(apps(old)+'betaAppLocalizations')
-           const feedbackEmail=locs.find(x=>x.attributes.locale==='en-US'&&x.attributes.feedbackEmail)?.attributes.feedbackEmail||locs.find(x=>x.attributes.feedbackEmail)?.attributes.feedbackEmail
-           if(!feedbackEmail){console.log('Missing feedback');return}
-           const loc=(await api(apps(app)+'betaAppLocalizations')).find(x=>x.attributes.locale.toLowerCase()==='zh-hans')
-           const meta={feedbackEmail,description:'导入或拍摄口播视频，自动识别语音。勾选不想保留的句子或停顿，预览后确认删除，再导出带字幕的视频。请重点测试剪辑衔接、字幕同步和作品播放。'}
-           if(loc)await api('betaAppLocalizations/'+loc.id,{type:loc.type,id:loc.id,attributes:meta},'PATCH')
-           else await api('betaAppLocalizations',{type:'betaAppLocalizations',attributes:{...meta,locale:'zh-Hans'},relationships:{app:rel('apps',app)}})
-           console.log('Metadata saved')
-           let groups=await api(apps(app)+'betaGroups')
-           let group=groups.find(x=>!x.attributes.isInternalGroup&&x.attributes.name==='TextCut External')
-           if(!group)group=await api('betaGroups',{type:'betaGroups',attributes:{name:'TextCut External'},relationships:{app:rel('apps',app)}})
-           console.log('External group ready')
+           if(!group.attributes.publicLinkEnabled)await api(route,{type:'betaGroups',id:group.id,attributes:{publicLinkEnabled:true}},'PATCH')
+           console.log('Public enabled',!!(await api(route)).attributes.publicLink)
           
           }
           run().catch(e=>{console.log('Exception',e.name);process.exit(1)})
