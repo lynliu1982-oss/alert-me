@@ -1,0 +1,73 @@
+name: TextCut owner invitation
+on:
+  push:
+    branches: [codex/textcut-internal-invite]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Configure TextCut beta
+        env:
+          KID: ${{ secrets.ASC_KEY_ID }}
+          ISS: ${{ secrets.ASC_ISSUER_ID }}
+          KEY: ${{ secrets.ASC_KEY_P8 || secrets.ASC_PRIVATE_KEY }}
+        run: |
+          node <<'JS'
+          const {KID,ISS,KEY,CERT}=process.env
+          console.log("Distribution configured:",!!CERT,"API configured:",!!(KID&&ISS&&KEY))
+          if(!KID||!ISS||!KEY)process.exit(1)
+          const key=KEY.trim().replace(/\\n/g,"\n")
+          const enc=x=>Buffer.from(JSON.stringify(x)).toString("base64url")
+          const now=Math.floor(Date.now()/1000)
+          const body=enc({alg:"ES256",kid:KID,typ:"JWT"})+"."+enc({iss:ISS,iat:now-10,exp:now+600,aud:"appstoreconnect-v1"})
+          const jwt=body+"."+require("crypto").sign("sha256",Buffer.from(body),{key:key.includes("BEGIN")?key:Buffer.from(key,"base64"),dsaEncoding:"ieee-p1363"}).toString("base64url")
+          const bundle="com.lennywang1331.textcut"
+          const fs=require('fs'),cp=require('child_process')
+          async function api(route,data,method){
+            const res=await fetch("https://api.appstoreconnect.apple.com/v1/"+route,{method:method||(data?"POST":"GET"),headers:{Authorization:"Bearer "+jwt,"Content-Type":"application/json"},body:data?JSON.stringify({data}):undefined})
+            if(res.status===204)return;const json=await res.json()
+            if(!res.ok){ console.log("Status",route.split("?")[0],res.status,json.errors?.[0]?.code,json.errors?.[0]?.title,json.errors?.[0]?.source?.pointer);process.exit(1) }
+            return json.data
+          }
+          const app='6846963448',old='6841017711'
+          const rel=(type,id)=>({data:{type,id}})
+          const apps=id=>'apps/'+id+'/'
+          async function run(){
+           const rec=await api('apps/'+app)
+           if(rec.attributes.bundleId!==bundle)throw Error()
+           let builds=await api(apps(app)+'builds?limit=10')
+           for(const b of builds) console.log("Build",b.attributes.version,b.attributes.processingState)
+          const groups=await api(apps(app)+'betaGroups')
+          const internal=groups.find(g=>g.attributes.isInternalGroup&&g.attributes.name==='TextCut Internal')
+          const external=groups.find(g=>!g.attributes.isInternalGroup&&g.attributes.name==='TextCut External')
+          const route='betaGroups/'+internal.id
+          for(const g of [internal,external]){
+           const bs=await api('betaGroups/'+g.id+'/builds')
+           for(const b of bs){let d=await api('builds/'+b.id+'/buildBetaDetail'); console.log('State',g.attributes.name,b.attributes.version,d.attributes.internalBuildState,d.attributes.externalBuildState)}
+          }
+          const members=await api(route+'/betaTesters')
+          console.log('Members',members.length)
+          const users=await api('users?filter[roles]=ACCOUNT_HOLDER')
+          if(users.length!==1){console.log('Holder count',users.length);return}
+          const u=users[0].attributes
+          const email=u.username
+          if(!email.includes('@'))return
+          const testers=await api('betaTesters?filter[email]='+encodeURIComponent(email))
+          let t=testers.find(x=>x.attributes.inviteType==='EMAIL')||testers[0]
+          if(!t){
+           t=await api('betaTesters',{type:'betaTesters',attributes:{email,firstName:u.firstName,lastName:u.lastName},relationships:{betaGroups:{data:[{type:'betaGroups',id:internal.id}]}}})
+           console.log('Created tester')
+          }else if(!members.some(x=>x.id===t.id)){
+           await api(route+'/relationships/betaTesters',[{type:'betaTesters',id:t.id}])
+           console.log('Added tester')
+          }else{
+           await api('betaTesterInvitations',{type:'betaTesterInvitations',relationships:{app:rel('apps',app),betaTester:rel('betaTesters',t.id)}})
+           console.log('Resent invitation')
+          }
+          console.log('Verified membership',(await api(route+'/betaTesters')).some(x=>x.id===t.id))
+          
+          }
+          run().catch(e=>{console.log('Exception',e.name);process.exit(1)})
+          JS
