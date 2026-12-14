@@ -11,7 +11,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           repository: lynliu1982-oss/TextCut
-          ref: ada5be10f7373cb8e9a25e81abe5508832809444
+          ref: fb36038d690f3845f47292d0626a5a0b58526ccd
           persist-credentials: false
       - name: Register TextCut and prepare distribution profile
         env:
@@ -65,7 +65,7 @@ jobs:
           prepare().catch(e=>{console.log("Status",e.name);process.exit(1)})
           JS
       - run: |
-          swiftc Sources/SpeechLanguage.swift Tests/main.swift -o "$RUNNER_TEMP/check-language"
+          swiftc Sources/SpeechLanguage.swift Sources/Transcript.swift Tests/main.swift -o "$RUNNER_TEMP/check-language"
           "$RUNNER_TEMP/check-language"
           brew install xcodegen
           swift Icon.swift
