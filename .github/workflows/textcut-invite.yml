@@ -60,7 +60,8 @@ jobs:
            t=await api('betaTesters',{type:'betaTesters',attributes:{email,firstName:u.firstName,lastName:u.lastName},relationships:{betaGroups:{data:[{type:'betaGroups',id:internal.id}]}}})
            console.log('Created tester')
           }else if(!members.some(x=>x.id===t.id)){
-           await api(route+'/relationships/betaTesters',[{type:'betaTesters',id:t.id}])
+           const result=await fetch('https://api.appstoreconnect.apple.com/v1/betaTesters/'+t.id+'/relationships/betaGroups',{method:'POST',headers:{Authorization:'Bearer '+jwt,'Content-Type':'application/json'},body:JSON.stringify({data:[{type:'betaGroups',id:internal.id}]})})
+           if(!result.ok){const problem=await result.json();console.log('Status',result.status,problem.errors[0].detail?.replace(/[\w.+-]+@[\w.-]+/g,'[hidden]').replaceAll(email,'[hidden]'));return}
            console.log('Added tester')
           }else{
            await api('betaTesterInvitations',{type:'betaTesterInvitations',relationships:{app:rel('apps',app),betaTester:rel('betaTesters',t.id)}})
