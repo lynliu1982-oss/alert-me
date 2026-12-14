@@ -86,8 +86,8 @@ jobs:
           grep -Fq 'ShijiWeather' "$app/public/index.html"
           grep -Fq 'weather-setting' "$app/public/index.html"
           grep -Fq 'alarm-addition-records' "$app/public/index.html"
-          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleDisplayName' "$app/Info.plist")" = 'Remind Me'
-          printf 'Remind Me %s · build %s\n' "$display_version" "$GITHUB_RUN_ID" >> "$GITHUB_STEP_SUMMARY"
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleDisplayName' "$app/Info.plist")" = 'Reminder'
+          printf 'Reminder %s · build %s\n' "$display_version" "$GITHUB_RUN_ID" >> "$GITHUB_STEP_SUMMARY"
           /usr/libexec/PlistBuddy -c 'Print NSLocationWhenInUseUsageDescription' "$app/Info.plist"
           xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/AlertMe.xcarchive" \
             -exportPath "$RUNNER_TEMP/export" \
