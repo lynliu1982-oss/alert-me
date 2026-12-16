@@ -35,11 +35,11 @@
 	<key>AlterMeDisplayVersion</key>
 	<string>$(ALTERME_DISPLAY_VERSION)</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Remind Me uses your location only to show local weather next to the date. Location is optional — reminders work fully without it.</string>
+	<string>Reminder uses your location only to show local weather next to the date. Location is optional — reminders work fully without it.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Remind Me uses the microphone to turn spoken reminders into text.</string>
+	<string>Reminder uses the microphone to turn spoken reminders into text.</string>
 	<key>NSAlarmKitUsageDescription</key>
-	<string>Remind Me rings an alarm at the time you set for a reminder.</string>
+	<string>Reminder rings an alarm at the time you set for a reminder.</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>LSRequiresIPhoneOS</key>
@@ -87,8 +87,8 @@
 	<key>UIViewControllerBasedStatusBarAppearance</key>
 	<true/>
 	<key>NSCalendarsFullAccessUsageDescription</key>
-	<string>Remind Me adds, updates, and removes calendar events for reminders you create in the app.</string>
+	<string>Reminder adds, updates, and removes calendar events for reminders you create in the app.</string>
 	<key>NSCalendarsUsageDescription</key>
-	<string>Remind Me needs calendar access to sync timed reminders.</string>
+	<string>Reminder needs calendar access to sync timed reminders.</string>
 </dict>
 </plist>

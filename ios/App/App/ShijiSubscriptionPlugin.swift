@@ -2,7 +2,7 @@ import Foundation
 import StoreKit
 import Capacitor
 
-/// StoreKit 2 bridge for the Remind Me subscription.
+/// StoreKit 2 bridge for the Reminder subscription.
 ///
 /// App Store Connect products (created separately; this plugin only reads them):
 ///   - "remindme_annual" — $29.99 per year
