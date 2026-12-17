@@ -11,7 +11,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           repository: lynliu1982-oss/TextCut
-          ref: 99a255f08c10575c602c6f13e73057a9125f4143
+          ref: 1f195ee7fe41dcf7d00728e721c5591e9aa67ace
           persist-credentials: false
       - name: Select Xcode 26
         run: |
