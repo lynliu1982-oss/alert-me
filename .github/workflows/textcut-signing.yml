@@ -11,7 +11,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           repository: lynliu1982-oss/TextCut
-          ref: 622dcf41738ba999c2b9d12c8ebade272dbc06a9
+          ref: 65917f2da2148f334c378eb133f3c16d895afa58
           persist-credentials: false
       - name: Select Xcode 26
         run: |
@@ -118,12 +118,12 @@ jobs:
             const version=process.env.GITHUB_RUN_NUMBER+'.'+process.env.GITHUB_RUN_ATTEMPT
             const groups=await api('apps/6846963448/betaGroups')
             const g=groups.find(x=>x.attributes.isInternalGroup&&x.attributes.name==='TextCut Internal')
-            for(let i=0;i<32;i++){
+            for(let i=0;i<54;i++){
               const builds=await api('apps/6846963448/builds?limit=20')
               const b=builds.find(x=>x.attributes.version===version)
               console.log('State', version,b?.attributes.processingState)
               if(b?.attributes.processingState==='VALID'){
-                const linked=await api('betaGroups/'+g.id+'/builds')
+                const linked=await api('betaGroups/'+g.id+'/builds?limit=200')
                 if(linked.some(x=>x.id===b.id)){
                   const detail=await api('builds/'+b.id+'/buildBetaDetail')
                   console.log("Verified internal",version,detail.attributes.internalBuildState)
