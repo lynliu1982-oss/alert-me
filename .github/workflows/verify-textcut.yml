@@ -7,6 +7,7 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - name: Verify internal TestFlight distribution
         env:
@@ -20,27 +21,61 @@ jobs:
           if(!KID||!ISS||!KEY)process.exit(1)
           const key=KEY.trim().replace(/\\n/g,"\n")
           const enc=x=>Buffer.from(JSON.stringify(x)).toString("base64url")
+          function token(){
           const now=Math.floor(Date.now()/1000)
           const body=enc({alg:"ES256",kid:KID,typ:"JWT"})+"."+enc({iss:ISS,iat:now-10,exp:now+600,aud:"appstoreconnect-v1"})
-          const jwt=body+"."+require("crypto").sign("sha256",Buffer.from(body),{key:key.includes("BEGIN")?key:Buffer.from(key,"base64"),dsaEncoding:"ieee-p1363"}).toString("base64url")
+          return body+"."+require("crypto").sign("sha256",Buffer.from(body),{key:key.includes("BEGIN")?key:Buffer.from(key,"base64"),dsaEncoding:"ieee-p1363"}).toString("base64url")
+          }
           const bundle="com.lennywang1331.textcut"
           const fs=require('fs'),cp=require('child_process')
-          async function api(route,data){
-            const res=await fetch("https://api.appstoreconnect.apple.com/v1/"+route,{method:data?"POST":"GET",headers:{Authorization:"Bearer "+jwt,"Content-Type":"application/json"},body:data?JSON.stringify({data}):undefined})
+          async function api(route,data,method){
+            const res=await fetch("https://api.appstoreconnect.apple.com/v1/"+route,{method:method||(data?"POST":"GET"),headers:{Authorization:"Bearer "+token(),"Content-Type":"application/json"},body:data?JSON.stringify({data}):undefined})
             if(res.status===204)return;const json=await res.json()
             if(!res.ok){ console.log("Status",route.split("?")[0],res.status,json.errors?.[0]?.code,json.errors?.[0]?.title);process.exit(1) }
             return json.data
           }
           async function verify(){
-            const app='6846963448'
-            const uploads=await api('apps/'+app+'/buildUploads?limit=30')
-            const builds=await api('apps/'+app+'/builds?limit=200')
-            console.log('Builds:',builds.map(b=>b.attributes.version+'='+b.attributes.processingState+(b.attributes.expired?' (expired)':'')).join(', '))
-            console.log('Expired count:',builds.filter(b=>b.attributes.expired).length)
-            for(const u of uploads) {
-              const a=u.attributes
-              console.log('Verified upload',a.cfBundleVersion,a.state?.state||a.state,a.state?.errors?.map(e=>e.code))
+            const app='6846963448', latest='27.1'
+            const groups=await api('apps/'+app+'/betaGroups')
+            const group=groups.find(x=>x.attributes.isInternalGroup&&x.attributes.name==='TextCut Internal')
+            if(!group)throw Error("Internal group missing")
+            const getBuilds=()=>api('apps/'+app+'/builds?limit=200')
+            const deadline=Date.now()+40*60*1000
+            let builds,b
+            for(let i=0;Date.now()<deadline;i++){
+              builds=await getBuilds()
+              b=builds.find(x=>x.attributes.version===latest && x.attributes.processingState==='VALID'&&!x.attributes.expired)
+              if(b){
+                const detail=await api('builds/'+b.id+'/buildBetaDetail')
+                const linked=await api('betaGroups/'+group.id+'/builds?limit=200')
+                if(detail.attributes.internalBuildState==='IN_BETA_TESTING'&&linked.some(x=>x.id===b.id))break
+                b=null
+              }
+              if(i===0||i%10===0){
+                const uploads=await api('apps/'+app+'/buildUploads?limit=30')
+                console.log('Latest upload status',uploads.find(x=>x.attributes.cfBundleVersion===latest)?.attributes.state?.state)
+              }
+              await new Promise(r=>setTimeout(r,30000))
             }
+            if(!b)throw Error("Latest not available; old builds retained")
+            console.log('Latest available for internal testing',latest)
+            // Only expire older TextCut builds. Never alter a newer version.
+            const older=x=>Number(x.attributes.version)<Number(latest)
+            do {
+              builds=await getBuilds()
+              for(const x of builds.filter(x=>older(x)&&!x.attributes.expired&&x.attributes.processingState==='VALID')){
+                await api('builds/'+x.id,{type:'builds',id:x.id,attributes:{expired:true}},'PATCH')
+                console.log('Expired',x.attributes.version)
+              }
+              const final=await getBuilds()
+              console.log('Active valid TestFlight builds',final.filter(x=>!x.attributes.expired&&x.attributes.processingState==='VALID').map(x=>x.attributes.version).join(','))
+              const uploads=await api('apps/'+app+'/buildUploads?limit=30')
+              const pending=uploads.filter(x=>Number(x.attributes.cfBundleVersion)<Number(latest)&&['PROCESSING','AWAITING_UPLOAD'].includes(x.attributes.state?.state))
+              if(!pending.length&&!final.some(x=>older(x)&&!x.attributes.expired&&['PROCESSING','VALID'].includes(x.attributes.processingState)))return
+              console.log('Pending older uploads',pending.map(x=>x.attributes.cfBundleVersion).join(','))
+              await new Promise(r=>setTimeout(r,30000))
+            }while(Date.now()<deadline)
+            throw Error("Some older uploads still processing")
           }
-          verify().catch(e=>{console.log('Status',e.name);process.exit(1)})
+          verify().catch(e=>{console.log('Status',e.name,e.message);process.exit(1)})
           JS
