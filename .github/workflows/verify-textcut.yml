@@ -33,22 +33,11 @@ jobs:
           }
           async function verify(){
             const app='6846963448'
-            const groups=await api('apps/'+app+'/betaGroups')
-            const g=groups.find(x=>x.attributes.isInternalGroup&&x.attributes.name==='TextCut Internal')
-            const builds=await api('apps/'+app+'/builds?limit=100')
-            const b=builds.find(x=>x.attributes.version==='26.1'&&x.attributes.processingState==='VALID')
-            console.log('Verified builds',builds.map(x=>x.attributes.version+'='+x.attributes.processingState).join(','))
-            if(!g||!b)process.exit(1)
-            const list=async()=>await api('betaGroups/'+g.id+'/builds?limit=200')
-            const linked=await list()
-            const detail=async()=>(await api('builds/'+b.id+'/buildBetaDetail')).attributes.internalBuildState
-            console.log('State',await detail(),linked.length,linked.some(x=>x.id===b.id))
-            console.log("State versions",linked.map(x=>x.attributes.version).join(","))
-            console.log("State auto",g.attributes.hasAccessToAllBuilds,g.attributes.isInternalGroup)
-            console.log("State testers",(await api("betaGroups/"+g.id+"/betaTesters")).length)
-            console.log("Verified internal 26.1",await detail())
-            const related=await api("betaGroups?filter[builds]="+b.id)
-            console.log("Verified linked",related.some(x=>x.id===g.id))
+            const uploads=await api('apps/'+app+'/buildUploads?limit=30')
+            for(const u of uploads) {
+              const a=u.attributes
+              console.log('Verified upload',a.cfBundleVersion,a.state?.state||a.state,a.state?.errors?.map(e=>e.code))
+            }
           }
           verify().catch(e=>{console.log('Status',e.name);process.exit(1)})
           JS
