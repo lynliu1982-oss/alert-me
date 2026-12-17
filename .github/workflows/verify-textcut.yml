@@ -36,7 +36,8 @@ jobs:
             const groups=await api('apps/'+app+'/betaGroups')
             const g=groups.find(x=>x.attributes.isInternalGroup&&x.attributes.name==='TextCut Internal')
             const builds=await api('apps/'+app+'/builds?limit=100')
-            const b=builds.find(x=>x.attributes.version==='13.1'&&x.attributes.processingState==='VALID')
+            const b=builds.find(x=>x.attributes.version==='21.1'&&x.attributes.processingState==='VALID')
+            console.log('Verified builds',builds.map(x=>x.attributes.version+'='+x.attributes.processingState).join(','))
             if(!g||!b)process.exit(1)
             const list=async()=>await api('betaGroups/'+g.id+'/builds?limit=200')
             const linked=await list()
@@ -45,7 +46,7 @@ jobs:
             console.log("State versions",linked.map(x=>x.attributes.version).join(","))
             console.log("State auto",g.attributes.hasAccessToAllBuilds,g.attributes.isInternalGroup)
             console.log("State testers",(await api("betaGroups/"+g.id+"/betaTesters")).length)
-            console.log("Verified internal 13.1",await detail())
+            console.log("Verified internal 21.1",await detail())
             const related=await api("betaGroups?filter[builds]="+b.id)
             console.log("Verified linked",related.some(x=>x.id===g.id))
           }
