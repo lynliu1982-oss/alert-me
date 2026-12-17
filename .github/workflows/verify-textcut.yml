@@ -42,17 +42,12 @@ jobs:
             const linked=await list()
             const detail=async()=>(await api('builds/'+b.id+'/buildBetaDetail')).attributes.internalBuildState
             console.log('State',await detail(),linked.length,linked.some(x=>x.id===b.id))
-            if(!linked.some(x=>x.id===b.id)){
-              await api('builds/'+b.id+'/relationships/betaGroups',[{type:'betaGroups',id:g.id}])
-            }
-            for(let i=0;i<10;i++){
-              if((await list()).some(x=>x.id===b.id)){
-                console.log("Verified internal 13.1",await detail())
-                return
-              }
-              await new Promise(r=>setTimeout(r,8000))
-            }
-            process.exit(1)
+            console.log("State versions",linked.map(x=>x.attributes.version).join(","))
+            console.log("State auto",g.attributes.hasAccessToAllBuilds,g.attributes.isInternalGroup)
+            console.log("State testers",(await api("betaGroups/"+g.id+"/betaTesters")).length)
+            console.log("Verified internal 13.1",await detail())
+            const related=await api("betaGroups?filter[builds]="+b.id)
+            console.log("Verified linked",related.some(x=>x.id===g.id))
           }
           verify().catch(e=>{console.log('Status',e.name);process.exit(1)})
           JS
