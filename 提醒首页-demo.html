@@ -596,12 +596,6 @@
   "Replay Onboarding": "重走引导流程",
   "Open this page in a browser with JavaScript enabled.": "请在支持 JavaScript 的浏览器中打开此页。",
   "Reminder · My Reminders": "Reminder · 我的提醒",
-  "Submit the project proposal": "提交项目方案",
-  "Pick up the dry cleaning after work and bring the ticket": "下班后取干洗衣物，记得带上小票",
-  "Call to confirm weekend dinner": "打电话确认周末聚餐",
-  "Pay rent": "交房租",
-  "Bring the access card": "带门禁卡",
-  "Pick up Mom's birthday cake and check the candles and card": "取订好的生日蛋糕，核对蜡烛和贺卡"
 };
   const translationsByLocale = {
   "es-ES": {
@@ -730,12 +724,6 @@
     "Replay Onboarding": "Volver a ver la introducción",
     "Open this page in a browser with JavaScript enabled.": "Abre esta página en un navegador con JavaScript activado.",
     "Reminder · My Reminders": "Reminder · Mis recordatorios",
-    "Submit the project proposal": "Enviar la propuesta del proyecto",
-    "Pick up the dry cleaning after work and bring the ticket": "Recoger la ropa de la tintorería después del trabajo y llevar el resguardo",
-    "Call to confirm weekend dinner": "Llamar para confirmar la cena del fin de semana",
-    "Pay rent": "Pagar el alquiler",
-    "Bring the access card": "Llevar la tarjeta de acceso",
-    "Pick up Mom's birthday cake and check the candles and card": "Recoger la tarta de cumpleaños de mamá y comprobar las velas y la tarjeta",
     "Follow System": "Seguir el sistema",
     "Every {duration}": "Cada {duration}",
     "{duration} before": "{duration} antes",
@@ -869,12 +857,6 @@
     "Replay Onboarding": "Revoir la présentation",
     "Open this page in a browser with JavaScript enabled.": "Ouvrez cette page dans un navigateur où JavaScript est activé.",
     "Reminder · My Reminders": "Reminder · Mes rappels",
-    "Submit the project proposal": "Envoyer la proposition de projet",
-    "Pick up the dry cleaning after work and bring the ticket": "Récupérer le pressing après le travail et apporter le ticket",
-    "Call to confirm weekend dinner": "Appeler pour confirmer le dîner du week-end",
-    "Pay rent": "Payer le loyer",
-    "Bring the access card": "Prendre le badge d’accès",
-    "Pick up Mom's birthday cake and check the candles and card": "Récupérer le gâteau d’anniversaire de maman et vérifier les bougies et la carte",
     "Follow System": "Suivre le système",
     "Every {duration}": "Tous les {duration}",
     "{duration} before": "{duration} avant",
@@ -1008,12 +990,6 @@
     "Replay Onboarding": "Einführung erneut ansehen",
     "Open this page in a browser with JavaScript enabled.": "Öffne diese Seite in einem Browser mit aktiviertem JavaScript.",
     "Reminder · My Reminders": "Reminder · Meine Erinnerungen",
-    "Submit the project proposal": "Projektvorschlag einreichen",
-    "Pick up the dry cleaning after work and bring the ticket": "Nach der Arbeit die Reinigung abholen und den Abholschein mitnehmen",
-    "Call to confirm weekend dinner": "Anrufen und das Abendessen am Wochenende bestätigen",
-    "Pay rent": "Miete bezahlen",
-    "Bring the access card": "Zugangskarte mitnehmen",
-    "Pick up Mom's birthday cake and check the candles and card": "Mamas Geburtstagskuchen abholen und an Kerzen und Karte denken",
     "Follow System": "Systemsprache",
     "Every {duration}": "Alle {duration}",
     "{duration} before": "{duration} vorher",
@@ -1147,12 +1123,6 @@
     "Replay Onboarding": "使い方をもう一度見る",
     "Open this page in a browser with JavaScript enabled.": "JavaScriptを有効にしたブラウザでこのページを開いてください。",
     "Reminder · My Reminders": "Reminder · マイリマインダー",
-    "Submit the project proposal": "企画書を提出する",
-    "Pick up the dry cleaning after work and bring the ticket": "仕事帰りにクリーニングを受け取る。引換券を忘れずに",
-    "Call to confirm weekend dinner": "週末の夕食を電話で確認する",
-    "Pay rent": "家賃を払う",
-    "Bring the access card": "入館カードを持って行く",
-    "Pick up Mom's birthday cake and check the candles and card": "母の誕生日ケーキを受け取り、ろうそくとカードを確認する",
     "Follow System": "システムに従う",
     "Every {duration}": "{duration}ごと",
     "{duration} before": "{duration}前",
@@ -1286,12 +1256,6 @@
     "Replay Onboarding": "Rever a introdução",
     "Open this page in a browser with JavaScript enabled.": "Abra esta página em um navegador com JavaScript ativado.",
     "Reminder · My Reminders": "Reminder · Meus lembretes",
-    "Submit the project proposal": "Enviar a proposta do projeto",
-    "Pick up the dry cleaning after work and bring the ticket": "Buscar a roupa na lavanderia depois do trabalho e levar o comprovante",
-    "Call to confirm weekend dinner": "Ligar para confirmar o jantar do fim de semana",
-    "Pay rent": "Pagar o aluguel",
-    "Bring the access card": "Levar o cartão de acesso",
-    "Pick up Mom's birthday cake and check the candles and card": "Buscar o bolo de aniversário da mãe e conferir as velas e o cartão",
     "Follow System": "Seguir o sistema",
     "Every {duration}": "A cada {duration}",
     "{duration} before": "{duration} antes",
@@ -1723,24 +1687,12 @@
     return shifted.toISOString().slice(0, 10);
   }
 
-  function sample(id, title, day, time, alertTime, repeat, urgent = false, location = "", paused = false) {
-    const date = shiftDate(today, day);
-    return { id, title, date, time, alertDate:date, alertTime, repeat, urgent, location, paused, example:true };
-  }
-
   function load() {
     try {
       const saved = localStorage.getItem(storageKey);
       if (saved) return JSON.parse(saved);
     } catch {}
-    return [
-      sample("1", tr("Submit the project proposal"), 0, "18:00", "17:30", "none", true),
-      sample("2", tr("Pick up the dry cleaning after work and bring the ticket"), 0, "19:30", "19:00", "none", false, "Dry cleaner by the south gate"),
-      sample("3", tr("Call to confirm weekend dinner"), 1, "20:00", "19:45", "week"),
-      { ...sample("4", tr("Pay rent"), 2, "12:00", "12:00", "month", true), alertDate:shiftDate(today, 1) },
-      { ...sample("5", tr("Bring the access card"), 1, "08:20", "08:10", "day"), done:true },
-      sample("6", tr("Pick up Mom's birthday cake and check the candles and card"), 12, "10:00", "09:00", "year", false, "Neighborhood bakery · Front desk", true)
-    ];
+    return [];
   }
 
   let reminders = load();
