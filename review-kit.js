@@ -78,55 +78,24 @@ export function attachReviewKit(native, before, locale) {
   rate.textContent = label + "  ›";
   const dismiss = root.querySelector(".close");
   dismiss.setAttribute("aria-label", close);
-  let stopped = false;
-  let timer;
-  function hide() {
-    stopped = true;
-    host.hidden = true;
-    clearTimeout(timer);
-  }
   dismiss.onclick = () => {
-    hide();
+    host.hidden = true;
     native.dismiss().catch(console.error);
   };
   rate.onclick = async () => {
     rate.disabled = true;
     error.hidden = true;
-    clearTimeout(timer);
     try {
-      if ((await native.openReview()).opened) return hide();
+      if ((await native.openReview()).opened) {
+        host.hidden = true;
+        return;
+      }
     } catch (reason) { console.error(reason); }
     error.textContent = failure;
     error.hidden = false;
     rate.disabled = false;
   };
-  const ready = native.status().catch(() => null);
-  async function showWhenDue() {
-    const state = await ready;
-    if (stopped || !state?.enabled || state.dismissed || state.opened) return;
-    const remaining = state.first + 3 * 86400000 - Date.now();
-    if (remaining <= 0) host.hidden = false;
-    else setTimeout(showWhenDue, Math.min(remaining, 3 * 86400000));
-  }
-  void showWhenDue();
-  return async function completed(ids) {
-    const state = await ready;
-    if (!state?.enabled || state.opened || !ids.length) return;
-    const key = state.key + ".milestones";
-    try {
-      const seen = new Set(JSON.parse(localStorage.getItem(key) || "[]"));
-      for (const id of ids) {
-        if (seen.size >= 5) break;
-        seen.add(String(id));
-      }
-      localStorage.setItem(key, JSON.stringify([...seen]));
-      if (seen.size < 5 || state.dismissed || stopped) return;
-    } catch { return; }
-    clearTimeout(timer);
-    timer = setTimeout(() => {
-      if (stopped || rate.disabled || document.hidden || document.querySelector("dialog[open]") ||
-          document.activeElement?.matches("input,textarea,[contenteditable=true]")) return;
-      native.requestRating().catch(console.error);
-    }, 2000);
-  };
+  native.status().then(state => {
+    host.hidden = !state.enabled || state.dismissed || state.opened;
+  }).catch(console.error);
 }

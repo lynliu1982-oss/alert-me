@@ -9,15 +9,14 @@ public final class ReviewKitPlugin: CAPPlugin, CAPBridgedPlugin {
     public let pluginMethods = [
         CAPPluginMethod(name: "status", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "dismiss", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "openReview", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "requestRating", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "openReview", returnType: CAPPluginReturnPromise)
     ]
 
     // Process memory survives WebView reloads and backgrounding, but not a cold launch.
     private static var dismissed = false
     private static var opening = false
 
-    private var identity: (bundle: String, id: String)? {
+    private static var identity: (bundle: String, id: String)? {
         guard let bundle = Bundle.main.bundleIdentifier,
               let ids = Bundle.main.object(forInfoDictionaryKey: "ReviewStoreIDs") as? [String: String],
               let id = ids[bundle], let number = UInt64(id), number > 0,
@@ -27,18 +26,13 @@ public final class ReviewKitPlugin: CAPPlugin, CAPBridgedPlugin {
 
     @objc public func status(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
-            guard let app = self.identity else {
+            guard let app = Self.identity else {
                 call.resolve(["enabled": false])
                 return
             }
             let key = "reviewKit." + app.bundle + "." + app.id
-            let defaults = UserDefaults.standard
-            if defaults.object(forKey: key + ".first") == nil {
-                defaults.set(Date().timeIntervalSince1970, forKey: key + ".first")
-            }
-            call.resolve(["enabled": true, "key": key, "dismissed": Self.dismissed,
-                          "opened": defaults.bool(forKey: key + ".opened"),
-                          "first": defaults.double(forKey: key + ".first") * 1000])
+            call.resolve(["enabled": true, "dismissed": Self.dismissed,
+                          "opened": UserDefaults.standard.bool(forKey: key + ".opened")])
         }
     }
 
@@ -78,7 +72,7 @@ public final class ReviewKitPlugin: CAPPlugin, CAPBridgedPlugin {
 
     @objc public func openReview(_ call: CAPPluginCall) {
         Task { @MainActor in
-            guard let app = self.identity, !Self.opening, !Self.dismissed,
+            guard let app = Self.identity, !Self.opening, !Self.dismissed,
                   let url = URL(string: "https://apps.apple.com/app/id" + app.id + "?action=write-review") else {
                 call.resolve(["opened": false])
                 return
@@ -98,29 +92,41 @@ public final class ReviewKitPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
-    @objc public func requestRating(_ call: CAPPluginCall) {
-        Task { @MainActor in
-            guard let app = self.identity, !Self.dismissed, !Self.opening,
-                  let controller = self.bridge?.viewController, controller.presentedViewController == nil,
-                  let scene = controller.view.window?.windowScene, scene.activationState == .foregroundActive else {
-                call.resolve()
-                return
-            }
-            let key = "reviewKit." + app.bundle + "." + app.id
-            let defaults = UserDefaults.standard
-            let now = Date().timeIntervalSince1970
-            guard !defaults.bool(forKey: key + ".opened"),
-                  now - defaults.double(forKey: key + ".lastRequest") >= 90 * 86400 else {
-                call.resolve()
-                return
-            }
-            defaults.set(now, forKey: key + ".lastRequest")
-            if #available(iOS 18.0, *) {
-                AppStore.requestReview(in: scene)
-            } else {
-                SKStoreReviewController.requestReview(in: scene)
-            }
-            call.resolve()
+    private static var scheduled = false
+    private static var due = false
+
+    @MainActor public static func scheduleOnLaunch() {
+        guard !scheduled, let app = identity else { return }
+        scheduled = true
+        let key = "reviewKit." + app.bundle + "." + app.id + ".opened"
+        guard !UserDefaults.standard.bool(forKey: key) else { return }
+        DispatchQueue.main.asyncAfter(wallDeadline: .now() + 60) {
+            due = true
+            requestIfDue()
+        }
+    }
+
+    // A foreground return may deliver an outstanding request, never create a new one.
+    @MainActor public static func requestIfDue() {
+        guard due, let app = identity else { return }
+        let key = "reviewKit." + app.bundle + "." + app.id + ".opened"
+        if UserDefaults.standard.bool(forKey: key) {
+            due = false
+            return
+        }
+        guard let scene = UIApplication.shared.connectedScenes
+            .compactMap({ $0 as? UIWindowScene })
+            .first(where: { $0.activationState == .foregroundActive && $0.windows.contains(where: { $0.isKeyWindow }) })
+        else { return }
+        if opening || scene.windows.first(where: { $0.isKeyWindow })?.rootViewController?.presentedViewController != nil {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { requestIfDue() }
+            return
+        }
+        due = false
+        if #available(iOS 18.0, *) {
+            AppStore.requestReview(in: scene)
+        } else {
+            SKStoreReviewController.requestReview(in: scene)
         }
     }
 }
