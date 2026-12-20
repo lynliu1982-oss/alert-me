@@ -222,3 +222,5 @@ jobs:
           console.log('Verified App Store state:',verified.attributes.appStoreState, 'build:',buildNumber);
           if (!['WAITING_FOR_REVIEW','IN_REVIEW'].includes(verified.attributes.appStoreState) && !['WAITING_FOR_REVIEW','IN_REVIEW'].includes(submitted.attributes.state)) throw Error('Submitted but review state not confirmed.');
           JS
+
+# Rebuild after explicit Capacitor plugin method type fix.

@@ -6,7 +6,7 @@ import Capacitor
 public final class ReviewKitPlugin: CAPPlugin, CAPBridgedPlugin {
     public let identifier = "ReviewKitPlugin"
     public let jsName = "ReviewKit"
-    public let pluginMethods = [
+    public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "status", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "dismiss", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "openReview", returnType: CAPPluginReturnPromise)
