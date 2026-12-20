@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		AC2CE810CE1940B9A8E3EE11 /* ShijiWeatherPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC2CE810CE1940B9A8E3EE12 /* ShijiWeatherPlugin.swift */; };
+		C9914700B5424BCA837DD421 /* ReviewKitPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9914700B5424BCA837DD422 /* ReviewKitPlugin.swift */; };
 		2FAD9763203C412B000D30F8 /* config.xml in Resources */ = {isa = PBXBuildFile; fileRef = 2FAD9762203C412B000D30F8 /* config.xml */; };
 		4D22ABE92AF431CB00220026 /* CapApp-SPM in Frameworks */ = {isa = PBXBuildFile; productRef = 4D22ABE82AF431CB00220026 /* CapApp-SPM */; };
 		50379B232058CBB4000EE86E /* capacitor.config.json in Resources */ = {isa = PBXBuildFile; fileRef = 50379B222058CBB4000EE86E /* capacitor.config.json */; };
@@ -25,6 +26,7 @@
 
 /* Begin PBXFileReference section */
 		AC2CE810CE1940B9A8E3EE12 /* ShijiWeatherPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShijiWeatherPlugin.swift; sourceTree = "<group>"; };
+		C9914700B5424BCA837DD422 /* ReviewKitPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReviewKitPlugin.swift; sourceTree = "<group>"; };
 		AC2CE810CE1940B9A8E3EE13 /* App.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = App.entitlements; sourceTree = "<group>"; };
 		2FAD9762203C412B000D30F8 /* config.xml */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = config.xml; sourceTree = "<group>"; };
 		50379B222058CBB4000EE86E /* capacitor.config.json */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.json; path = capacitor.config.json; sourceTree = "<group>"; };
@@ -88,6 +90,7 @@
 				AA6724D2B7B242D68B080002 /* ShijiAlarmsPlugin.swift */,
 				316239CCD2994B5CA5E43D1F /* ShijiSubscriptionPlugin.swift */,
 				AC2CE810CE1940B9A8E3EE12 /* ShijiWeatherPlugin.swift */,
+				C9914700B5424BCA837DD422 /* ReviewKitPlugin.swift */,
 				AC2CE810CE1940B9A8E3EE13 /* App.entitlements */,
 				504EC30B1FED79650016851F /* Main.storyboard */,
 				504EC30E1FED79650016851F /* Assets.xcassets */,
@@ -196,6 +199,7 @@
 				AA6724D2B7B242D68B080001 /* ShijiAlarmsPlugin.swift in Sources */,
 				342088C0DA4B43B2AB9B7F26 /* ShijiSubscriptionPlugin.swift in Sources */,
 				AC2CE810CE1940B9A8E3EE11 /* ShijiWeatherPlugin.swift in Sources */,
+				C9914700B5424BCA837DD421 /* ReviewKitPlugin.swift in Sources */,
 				9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

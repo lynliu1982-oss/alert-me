@@ -1707,6 +1707,7 @@
   }
 
   let reminders = load();
+  const recordReviewMilestone = window.attachReviewKit?.(cards, locale);
 
   function persist() {
     try { localStorage.setItem(storageKey, JSON.stringify(reminders)); }
@@ -2360,6 +2361,10 @@
     else render(item.id, ".done");
     void syncNotifications(!done);
     if (!item.todo) void syncCalendar(!done);
+    if (done && recordReviewMilestone) {
+      const ids = items.filter(member => !member.todo && !member.example).map(member => member.id);
+      void recordReviewMilestone(ids);
+    }
   }
 
   const slotDialog = document.querySelector("#slot-dialog");

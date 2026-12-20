@@ -2,6 +2,13 @@ import { Capacitor, registerPlugin } from "@capacitor/core";
 import { LocalNotifications } from "@capacitor/local-notifications";
 import { syncAlarms } from "./alarms.js";
 
+import { attachReviewKit } from "./review-kit.js";
+
+if (Capacitor.getPlatform() === "ios") {
+  const review = registerPlugin("ReviewKit");
+  window.attachReviewKit = (before, locale) => attachReviewKit(review, before, locale);
+}
+
 const maxPending = 60;
 const chinaOffset = 8 * 60 * 60 * 1000;
 const idBase = 1400000000;
