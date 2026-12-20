@@ -89,9 +89,13 @@ jobs:
           if (attached?.id !== build.id) throw Error('Build attachment verification failed.');
           const submissions = await api('apps/' + app + '/reviewSubmissions?limit=50');
           const drafts = submissions.filter(s=>s.attributes.state==='READY_FOR_REVIEW' && s.attributes.platform==='IOS');
-          if (drafts.length>1) throw Error('Multiple iOS draft submissions.');
+          const draftItems = await Promise.all(drafts.map(async s=>({submission:s,items:await api('reviewSubmissions/' + s.id + '/items?include=appStoreVersion&limit=50')})));
+          const exact = draftItems.filter(d=>d.items.length===1 && d.items[0].relationships?.appStoreVersion?.data?.id===version.id);
+          if (exact.length>1) throw Error('Multiple drafts contain this exact app version.');
+          const chosen = exact[0]?.submission || draftItems.find(d=>d.items.length===0)?.submission;
+          console.log('Draft count:',drafts.length,'matching version:',exact.length,'selected:',chosen?.id || 'new');
           const related = (type,id)=>({data:{type,id}});
-          const submission = drafts[0] || await api('reviewSubmissions','POST',{type:'reviewSubmissions',attributes:{platform:'IOS'},relationships:{app:related('apps',app)}});
+          const submission = chosen || await api('reviewSubmissions','POST',{type:'reviewSubmissions',attributes:{platform:'IOS'},relationships:{app:related('apps',app)}});
           const items = await api('reviewSubmissions/' + submission.id + '/items?include=appStoreVersion&limit=50');
           if (items.some(i=>i.relationships?.appStoreVersion?.data?.id!==version.id)) throw Error('Draft has unrelated review items.');
           if (!items.length) await api('reviewSubmissionItems','POST',{type:'reviewSubmissionItems',relationships:{reviewSubmission:related('reviewSubmissions',submission.id),appStoreVersion:related('appStoreVersions',version.id)}});
