@@ -1690,7 +1690,18 @@
   function load() {
     try {
       const saved = localStorage.getItem(storageKey);
-      if (saved) return JSON.parse(saved);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (!Array.isArray(parsed)) return [];
+        // One-time upgrade purge: drop untouched built-in samples (example:true).
+        // Every edit path clears the marker, so edited samples and user-created
+        // reminders are kept. Samples never synced to calendar/alarms/notifications.
+        const kept = parsed.filter(item => !(item && item.example === true));
+        if (kept.length !== parsed.length) {
+          try { localStorage.setItem(storageKey, JSON.stringify(kept)); } catch {}
+        }
+        return kept;
+      }
     } catch {}
     return [];
   }
