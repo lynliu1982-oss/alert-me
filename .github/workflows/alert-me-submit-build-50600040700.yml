@@ -1,0 +1,103 @@
+name: Submit Reminder build 50600040700 for App Store review
+on:
+  push:
+    branches: [codex/alert-me-weather-testflight]
+    paths: ['.github/workflows/alert-me-submit-build-50600040700.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  submit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Attach latest build and submit App Store review
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          node --input-type=module <<'JS'
+          import { sign } from 'node:crypto';
+          import { setTimeout as delay } from 'node:timers/promises';
+          const kid = process.env.ASC_KEY_ID.trim();
+          const issuer = process.env.ASC_ISSUER_ID.trim();
+          const key = process.env.ASC_KEY_P8.trim().replaceAll('\\n', '\n');
+          const encode = value => Buffer.from(JSON.stringify(value)).toString('base64url');
+          function token() {
+            const now = Math.floor(Date.now() / 1000);
+            const input = encode({ alg:'ES256', kid, typ:'JWT' }) + '.' +
+              encode({ iss:issuer, exp:now + 120, aud:'appstoreconnect-v1' });
+            return input + '.' + sign('sha256', Buffer.from(input), {key, dsaEncoding:'ieee-p1363'}).toString('base64url');
+          }
+
+
+          const buildNumber = '50600040700';
+          const app = '6841017711';
+          async function api(path, method = 'GET', data) {
+            const response = await fetch('https://api.appstoreconnect.apple.com/v1/' + path, {
+              method, headers: { Authorization:'Bearer ' + token(), 'Content-Type':'application/json' },
+              body: data === undefined ? undefined : JSON.stringify({data}),
+              signal: AbortSignal.timeout(20000)
+            });
+            if (response.status === 204) return;
+            const body = await response.json();
+            if (!response.ok) {
+              const summary = (body.errors ?? []).map(e => [e.code, e.title, e.detail].filter(Boolean).join(' ')).join(' | ');
+              throw Error(method + ' ' + path.split('?')[0] + ' HTTP ' + response.status + ' ' + summary);
+            }
+            return body.data;
+          }
+
+
+          const q = params => new URLSearchParams(params);
+          const versions = await api('apps/' + app + '/appStoreVersions?' + q({'filter[platform]':'IOS',limit:50}));
+          console.log('App Store versions:', versions.map(v=>[v.attributes.versionString,v.attributes.appStoreState]));
+          let version = versions.find(v=>v.attributes.versionString==='1.0.3');
+          if (!version) throw Error('Version 1.0.3 does not exist.');
+          const [build] = await api('builds?' + q({'filter[app]':app,'filter[version]':buildNumber}));
+          if (!build || build.attributes.processingState!=='VALID') throw Error('Build is not valid.');
+          const current = await api('appStoreVersions/' + version.id + '/relationships/build');
+          console.log('Target version state:',version.attributes.appStoreState, 'build:',buildNumber);
+          if (['WAITING_FOR_REVIEW','IN_REVIEW'].includes(version.attributes.appStoreState) && current?.id!==build.id) {
+            const all = await api('apps/' + app + '/reviewSubmissions?limit=50');
+            const active = all.filter(s=>['WAITING_FOR_REVIEW','IN_REVIEW'].includes(s.attributes.state));
+            const eligible = [];
+            for (const submission of active) {
+              const items = await api('reviewSubmissions/' + submission.id + '/items?include=appStoreVersion&limit=50');
+              if (items.length===1 && items[0].relationships?.appStoreVersion?.data?.id===version.id) eligible.push(submission);
+            }
+            if (eligible.length!==1) throw Error('Could not identify a single existing submission exclusively for Reminder 1.0.3.');
+            const old = eligible[0];
+            console.log('Replacing prior review submission',old.id);
+            await api('reviewSubmissions/' + old.id,'PATCH',{type:'reviewSubmissions',id:old.id,attributes:{canceled:true}});
+            for (let i=0;i<30;i++) {
+              version = await api('appStoreVersions/' + version.id);
+              console.log('After withdrawal:',version.attributes.appStoreState);
+              if (['DEVELOPER_REJECTED','PREPARE_FOR_SUBMISSION','REJECTED','METADATA_REJECTED','READY_FOR_REVIEW'].includes(version.attributes.appStoreState)) break;
+              await delay(5000);
+            }
+          }
+          if (['WAITING_FOR_REVIEW','IN_REVIEW','PENDING_APPLE_RELEASE','PENDING_DEVELOPER_RELEASE','READY_FOR_SALE','READY_FOR_DISTRIBUTION'].includes(version.attributes.appStoreState)) {
+            if (current?.id===build.id && ['WAITING_FOR_REVIEW','IN_REVIEW'].includes(version.attributes.appStoreState)) {
+              console.log('Already submitted latest build.'); process.exit(0);
+            }
+            throw Error('Current version is locked by an existing review or release. Latest build uploaded successfully; review replacement requires resolving version state.');
+          }
+          await api('appStoreVersions/' + version.id + '/relationships/build','PATCH',{type:'builds',id:build.id});
+          const attached = await api('appStoreVersions/' + version.id + '/relationships/build');
+          if (attached?.id !== build.id) throw Error('Build attachment verification failed.');
+          const submissions = await api('apps/' + app + '/reviewSubmissions?limit=50');
+          const drafts = submissions.filter(s=>s.attributes.state==='READY_FOR_REVIEW' && s.attributes.platform==='IOS');
+          if (drafts.length>1) throw Error('Multiple iOS draft submissions.');
+          const related = (type,id)=>({data:{type,id}});
+          const submission = drafts[0] || await api('reviewSubmissions','POST',{type:'reviewSubmissions',attributes:{platform:'IOS'},relationships:{app:related('apps',app)}});
+          const items = await api('reviewSubmissions/' + submission.id + '/items?include=appStoreVersion&limit=50');
+          if (items.some(i=>i.relationships?.appStoreVersion?.data?.id!==version.id)) throw Error('Draft has unrelated review items.');
+          if (!items.length) await api('reviewSubmissionItems','POST',{type:'reviewSubmissionItems',relationships:{reviewSubmission:related('reviewSubmissions',submission.id),appStoreVersion:related('appStoreVersions',version.id)}});
+          const submitted = await api('reviewSubmissions/' + submission.id,'PATCH',{type:'reviewSubmissions',id:submission.id,attributes:{submitted:true}});
+          console.log('App Store review submission:',submitted.id,submitted.attributes.state);
+          const verified = await api('appStoreVersions/' + version.id);
+          console.log('Verified App Store state:',verified.attributes.appStoreState, 'build:',buildNumber);
+          if (!['WAITING_FOR_REVIEW','IN_REVIEW'].includes(verified.attributes.appStoreState) && !['WAITING_FOR_REVIEW','IN_REVIEW'].includes(submitted.attributes.state)) throw Error('Submitted but review state not confirmed.');
+          JS
