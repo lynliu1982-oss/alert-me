@@ -59,11 +59,12 @@ public final class ReviewKitPlugin: CAPPlugin, CAPBridgedPlugin {
             if let appID = transaction.appID { return String(appID) == id }
         }
         // iOS 15 and sandbox receipts may lack a numeric ID. Verify against Apple.
+        // No country parameter: the lookup defaults to the US storefront. The
+        // app ID is global, but the app is not sold in every storefront (e.g.
+        // mainland China, EU), so a device-region lookup returns no results
+        // there and would block the review link for those users.
         var lookup = URLComponents(string: "https://itunes.apple.com/lookup")
         lookup?.queryItems = [URLQueryItem(name: "id", value: id)]
-        if let country = Locale.current.regionCode {
-            lookup?.queryItems?.append(URLQueryItem(name: "country", value: country))
-        }
         guard let url = lookup?.url,
               let (data, _) = try? await URLSession.shared.data(for: URLRequest(url: url, timeoutInterval: 8)),
               let response = try? JSONDecoder().decode(Lookup.self, from: data) else { return false }
