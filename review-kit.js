@@ -19,7 +19,7 @@ const markup = `
     background:linear-gradient(125deg,#fff2d2,#fffaf0 46%,#ffe9b9);
     border:1px solid #edbb57; border-radius:19px; box-shadow:0 4px 10px #9d650e1c; }
   .letter { width:92%; max-width:78px; aspect-ratio:1; margin:auto; display:block;
-    filter:drop-shadow(0 4px 4px #9c550c35); }
+    object-fit:contain; filter:drop-shadow(0 4px 4px #9c550c35); }
   .body { text-align:center; min-width:0; overflow-wrap:anywhere;
     display:flex; flex-direction:column; align-items:center }
   .align { display:grid; width:min-content; max-width:100% }
@@ -32,7 +32,7 @@ const markup = `
   i+i::after { content:"✦"; position:absolute; left:-36%; top:-14%; font:11px sans-serif; color:#ffc14a; text-shadow:0 0 4px #fff; }
   button { font:inherit; cursor:pointer; border:none; color:inherit; -webkit-tap-highlight-color:transparent }
   .close { position:absolute; top:0; right:0; width:40px; height:40px; padding:0; background:none; color:#976427; font-size:24px }
-  .rate { width:100%; min-width:0; min-height:40px; padding:7px 9px; line-height:1.15; font-size:clamp(13px,3.8vw,17px); font-weight:700;
+  .rate { width:100%; min-width:0; min-height:40px; padding:7px 9px; line-height:1.15; font-size:clamp(11px,3.4vw,13px); font-weight:700; white-space:nowrap;
     border-radius:24px; background:linear-gradient(#ffdf65,#ffc026 44%,#f6a400); border:1px solid #f4a000;
     box-shadow:inset 0 1px 2px #fff9c4,inset 0 -1px 1px white,0 3px 6px #b5620040; }
   .rate:active { transform:scale(.97) }
@@ -44,11 +44,7 @@ const markup = `
   }
 </style>
 <section>
-  <svg class="letter" viewBox="0 0 78 78" aria-hidden="true">
-<path transform="translate(1 77) scale(0.148438 -0.148438)" fill="#e3a550" d="M469 341C469 357 461 370 449 378L278 478C264 486 248 486 234 478L63 378C51 370 43 357 43 341V128C43 105 62 85 85 85H427C450 85 469 105 469 128V341ZM233 249 80 345 234 435C248 443 264 443 278 435L432 345L279 249C265 240 247 240 233 249Z"/>
-<path transform="translate(17 47) scale(0.085938 -0.085938)" fill="#ffb508" d="M285 83C269 68 244 68 227 83L225 85C113 186 40 253 43 335C44 372 63 406 93 427C149 465 218 447 256 403C294 447 363 465 419 427C449 406 468 372 469 335C472 253 399 186 287 84L285 83Z"/>
-<path transform="translate(7 78) scale(0.125000 -0.125000)" fill="#ffe4a7" d="M427 427H85C62 427 43 407 43 384V128C43 105 62 85 85 85H427C450 85 469 105 469 128V384C469 407 450 427 427 427ZM418 336 279 249C265 240 247 240 233 249L94 336C89 339 85 345 85 351C85 366 101 374 113 367L256 277L399 367C411 374 427 366 427 351C427 345 423 339 418 336Z"/>
-</svg>
+  <img class="letter" src="./review-envelope.png" alt="" aria-hidden="true">
   <div class="body">
     <strong></strong>
     <div class="align">

@@ -11,6 +11,7 @@ await writeFile("www/onboarding.html", intro.join("").replace(/\b(?:AlterMe|Aler
 for (const page of ["paywall.html", "privacy.html"]) {
   await copyFile("assets/alertme-subscription/" + page, "www/" + page);
 }
+await copyFile("assets/review-envelope.png", "www/review-envelope.png");
 const html = await readFile("提醒首页-demo.html", "utf8");
 for (const [, script] of html.matchAll(/<script>([\s\S]*?)<\/script>/g)) {
   new Script(script, { filename: "提醒首页-demo.html" });
