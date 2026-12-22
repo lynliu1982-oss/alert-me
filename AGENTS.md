@@ -198,3 +198,12 @@
 - 构建 51062182834，2026-12-22 21:06 上传（北京时间；ASC uploadedDate 2026-12-22T05:06:39-08:00），VALID，preReleaseVersion 1.0.5，已进外部组「测试」（组 ID 6fbd9c72-5f76-4a05-bdb5-5da331ba0780，组侧读回确认，组内共 43 个构建）；beta 审核 APPROVED、externalBuildState IN_BETA_TESTING，外部测试者可直接安装。运行：https://github.com/lynliu1982-oss/alert-me/actions/runs/51062182834（release + verify-processing 全绿，一次派发成功，排队约 10 分钟）。
 - **1.0.5 App Store 审核未触碰**：版本 d2062746-a4ef-47e9-9c6e-3eefe49c9bef 仍 WAITING_FOR_REVIEW、releaseType AFTER_APPROVAL，挂载构建仍为 50934812560（VALID）；本构建仅 TestFlight，未挂版本、未动 ASO/元数据。
 - 待真机验证：设置里新增 Morning Light 主题可选、阳光绿叶与毛玻璃控件效果；其余功能不受影响。
+
+### 2026-12-22 新主题上传 TestFlight（构建 51094451702，版本仍 1.0.5）
+- 分支尖端 adc89e2（Add Coastal Sky, Sunlit Blooms and Bamboo Breeze to the existing theme picker），零代码改动原样构建。构建 51094451702，2026-12-22 23:31 上传（北京时间），VALID，已进外部组「测试」（组内共 44 个构建），beta APPROVED、IN_BETA_TESTING。运行：https://github.com/lynliu1982-oss/alert-me/actions/runs/51094451702。1.0.5 正式审核当时未触碰。此记录当时因系统检查未落盘，2026-12-23 补记。
+
+### 2026-12-23 四新主题置前 + 默认 Morning Light，正式提交 1.0.6（构建 51107788561）
+- 用户令：「新做的四个主题放到前面，默认 moring light，然后上传正式版」。提交 0f993df（仅改 提醒首页-demo.html：主题选择器顺序改为 Morning Light、Coastal Sky、Sunlit Blooms、Bamboo Breeze、Golden Wheatfield、Pink、Business Blue、Forest Green；applyTheme 回退由 wheat 改 morning，未存过主题选择的用户默认 Morning Light，存过的保留原选择，其他一律未动）+ 851e9d0（MARKETING_VERSION 1.0.5→1.0.6）。
+- 升版原因：1.0.5 已审核通过上架（READY_FOR_SALE），train 关闭，1.0.5 新构建上传被苹果拒（90062/90186）；派发记录：51101088353 排队 15 分钟取消，51104616858 编译完成但上传被拒，51107788561 成功。构建 51107788561，2026-12-23 00:23 上传（北京时间），VALID，preReleaseVersion 1.0.6，已进外部组「测试」（组内共 45 个构建，组侧读回确认）；beta 已提交 WAITING_FOR_BETA_REVIEW（新 train 首构建）。运行：https://github.com/lynliu1982-oss/alert-me/actions/runs/51107788561（release 成功，verify-processing 分发步遇 ASC 一致性 404，手动补加组成功）。
+- 正式提交：新建版本 1.0.6（8cd13969-af26-4a54-a589-54a41e00a47d），自动沿用九语种材料与截图，ASO 核对完好（副标题 Medication & Voice Reminder，关键词 pill,daily,monthly,anniversary,remember,routine,snooze,todo,planner,schedule,grocery,list,memo,alarm），英文 What's New 改为 "Added new themes: Morning Light, Coastal Sky, Sunlit Blooms and Bamboo Breeze."，其余语种未动；挂构建 51107788561，releaseType AFTER_APPROVAL，2026-12-23 00:28 北京时间提交，WAITING_FOR_REVIEW（提交 864a5039-802c-4dad-bdfd-9d713d850e4d）。审核盯梢 reminder-102-review-watch 已更新为 1.0.6。
+- 自测：选择器顺序断言通过；默认逻辑模拟（无存储→morning、存 wheat/pink/forest/bamboo→保留、无效值→morning）；整页内联脚本语法通过；评价查询无 country、8 个 InfoPlist.strings 齐全、alarms.js 未动。待真机验证：新装默认 Morning Light、老用户已选主题不变、选择器顺序。
