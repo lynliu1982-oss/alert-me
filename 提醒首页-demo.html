@@ -260,6 +260,46 @@
   .theme-option[data-theme-option="business"]{--swatch-start:#a8cfff;--swatch-end:#deedff}
   .theme-option[data-theme-option="forest"]{--swatch-start:#dae7d7;--swatch-end:#d1e6c7}
   :root[data-theme="wheat"],:root:not([data-theme]){--composer-line:#ddc2a5;--mic-bg:#f9ecdb;--send-bg:#f8cf7e;--send-ink:#573519;--completed-line:#e9d9c6;--switch-line:#ad9b84;--switch-bg:#e9dbc8;--header-line:#89502426;--header-control-line:#d9b866}
+
+  /* Morning light. One fixed shadow layer keeps the light continuous when scrolling. */
+  .theme-option[data-theme-option="morning"]{--swatch-start:#fffdf5;--swatch-end:#ecad42}
+  :root[data-theme="morning"]{
+    --header:#ffedcb;--ink:#29231d;--muted:#655343;--selected:#ffcd48;--selected-line:#dfa325;
+    --selected-ink:var(--ink);--dock:#ffebcadd;--brand-ink:white;--mic-bg:#ffc131;--send-bg:#ffda81;
+    --glass:linear-gradient(135deg,#ffffffa3,#fffaf169);
+    --elevation:inset -1px 1px 2px #fff9,-3px 6px 12px #75471421;
+  }
+  :root[data-theme="morning"] body{isolation:isolate;background:#ffedcf}
+  :root[data-theme="morning"] body::before,:root[data-theme="morning"] body::after{
+    content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
+  }
+  :root[data-theme="morning"] body::before{
+    background:linear-gradient(143deg,#89644030 8%,transparent 17%,transparent 25%,#895b2c1a 27%,transparent 30%,transparent 55%,#b17f4b17 59%,transparent 63%),
+      radial-gradient(ellipse at top right,#fffef7,#fff3e0 58%,#ffdf9e);
+  }
+  :root[data-theme="morning"] body::after{
+    background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20xmlns%3Axlink%3D%22http%3A%2F%2Fwww.w3.org%2F1999%2Fxlink%22%20viewBox%3D%220%200%20390%20844%22%20preserveAspectRatio%3D%22none%22%3E%3Cdefs%3E%3Cpath%20id%3D%22leaf%22%20d%3D%22M0%200Q-2%20-24%2043%20-28Q31%20-1%200%200%22%2F%3E%3Cg%20id%3D%22twig%22%3E%3Cpath%20fill%3D%22none%22%20stroke%3D%22%23644627%22%20stroke-width%3D%222%22%20d%3D%22M0%200Q51%203%20112%20-31%22%2F%3E%3Cuse%20xlink%3Ahref%3D%22%23leaf%22%20transform%3D%22translate(10%200)%20rotate(125)%22%2F%3E%3Cuse%20xlink%3Ahref%3D%22%23leaf%22%20transform%3D%22translate(31%20-3)%20rotate(-55)%20scale(.8)%22%2F%3E%3Cuse%20xlink%3Ahref%3D%22%23leaf%22%20transform%3D%22translate(51%20-8)%20rotate(104)%22%2F%3E%3Cuse%20xlink%3Ahref%3D%22%23leaf%22%20transform%3D%22translate(76%20-16)%20rotate(-40)%22%2F%3E%3Cuse%20xlink%3Ahref%3D%22%23leaf%22%20transform%3D%22translate(93%20-23)%20rotate(81)%20scale(.85)%22%2F%3E%3Cuse%20xlink%3Ahref%3D%22%23leaf%22%20transform%3D%22translate(107%20-29)%20rotate(9)%22%2F%3E%3C%2Fg%3E%3C%2Fdefs%3E%3Cg%20fill%3D%22%23644627%22%3E%3Cuse%20xlink%3Ahref%3D%22%23twig%22%20transform%3D%22translate(446%20-4)%20rotate(161)%20scale(1.65)%22%2F%3E%3Cuse%20xlink%3Ahref%3D%22%23twig%22%20transform%3D%22translate(442%2053)%20rotate(146)%20scale(1.25)%22%2F%3E%3Cuse%20xlink%3Ahref%3D%22%23twig%22%20transform%3D%22translate(405%20232)%20rotate(158)%20scale(1.2)%22%2F%3E%3Cuse%20xlink%3Ahref%3D%22%23twig%22%20transform%3D%22translate(465%20537)%20rotate(161)%20scale(1.8)%22%2F%3E%3Cuse%20xlink%3Ahref%3D%22%23twig%22%20transform%3D%22translate(412%20606)%20rotate(135)%20scale(1.4)%22%2F%3E%3Cuse%20xlink%3Ahref%3D%22%23twig%22%20transform%3D%22translate(421%20680)%20rotate(158)%20scale(1.1)%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E") center/100% 100% no-repeat;
+    filter:blur(5px);opacity:.19;
+  }
+  :root[data-theme="morning"] .page-content{background:transparent}
+  :root[data-theme="morning"] .header-sun{display:none}
+  :root[data-theme="morning"] .page-header{background:#ffda8e45;border-color:#fff9;box-shadow:0 4px 16px #a5631312}
+  :root[data-theme="morning"] :is(.card,.composer,.header-action,.filters .filter){
+    background:var(--glass);border:1px solid #fffc;box-shadow:var(--elevation);
+    -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);
+  }
+  :root[data-theme="morning"] :is(.header-action,.composer,.mic,.send,.filters .filter){border-radius:99px}
+  :root[data-theme="morning"] .filters .filter{color:var(--ink)}
+  :root[data-theme="morning"] .filters .filter[data-filter][aria-pressed="true"],
+  :root[data-theme="morning"] .mark{
+    background:linear-gradient(155deg,var(--selected),#f4ac00);border-color:#fff1ae;
+    box-shadow:inset 0 1px 3px #fffa,-2px 5px 10px #bc750433;
+  }
+  :root[data-theme="morning"] .date-row{border-bottom:1px solid #956c3a44;padding-bottom:8px}
+  @media (prefers-reduced-transparency:reduce){
+    :root[data-theme="morning"]{--glass:#fffaf2}
+    :root[data-theme="morning"] body::after{display:none}
+  }
 </style>
 </head>
 <body>
@@ -435,6 +475,7 @@
         <button type="button" class="timing-option theme-option" data-theme-option="pink" aria-pressed="false"><span class="theme-swatch" aria-hidden="true"></span>Pink</button>
         <button type="button" class="timing-option theme-option" data-theme-option="business" aria-pressed="false"><span class="theme-swatch" aria-hidden="true"></span>Business Blue</button>
         <button type="button" class="timing-option theme-option" data-theme-option="forest" aria-pressed="false"><span class="theme-swatch" aria-hidden="true"></span>Forest Green</button>
+        <button type="button" class="timing-option theme-option" data-theme-option="morning" aria-pressed="false"><span class="theme-swatch" aria-hidden="true"></span>Morning Light</button>
       </div>
     </fieldset>
     <fieldset class="settings-group">
@@ -487,6 +528,7 @@
   "Settings": "设置",
   "Theme": "主题",
   "Golden Wheatfield": "金色麦田",
+  "Morning Light": "晨光树影",
   "Pink": "粉色",
   "Business Blue": "商务蓝",
   "Forest Green": "森林绿",
@@ -616,6 +658,7 @@
     "Settings": "Ajustes",
     "Theme": "Tema",
     "Golden Wheatfield": "Trigal dorado",
+    "Morning Light": "Luz del alba",
     "Pink": "Rosa",
     "Business Blue": "Azul ejecutivo",
     "Forest Green": "Verde bosque",
@@ -749,6 +792,7 @@
     "Settings": "Réglages",
     "Theme": "Thème",
     "Golden Wheatfield": "Champ de blé doré",
+    "Morning Light": "Lumière du matin",
     "Pink": "Rose",
     "Business Blue": "Bleu professionnel",
     "Forest Green": "Vert forêt",
@@ -882,6 +926,7 @@
     "Settings": "Einstellungen",
     "Theme": "Design",
     "Golden Wheatfield": "Goldenes Weizenfeld",
+    "Morning Light": "Morgenlicht",
     "Pink": "Rosa",
     "Business Blue": "Businessblau",
     "Forest Green": "Waldgrün",
@@ -1015,6 +1060,7 @@
     "Settings": "設定",
     "Theme": "テーマ",
     "Golden Wheatfield": "黄金の麦畑",
+    "Morning Light": "朝の木漏れ日",
     "Pink": "ピンク",
     "Business Blue": "ビジネスブルー",
     "Forest Green": "フォレストグリーン",
@@ -1148,6 +1194,7 @@
     "Settings": "Ajustes",
     "Theme": "Tema",
     "Golden Wheatfield": "Trigal dourado",
+    "Morning Light": "Luz da manhã",
     "Pink": "Rosa",
     "Business Blue": "Azul executivo",
     "Forest Green": "Verde floresta",
