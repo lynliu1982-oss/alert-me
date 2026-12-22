@@ -522,14 +522,14 @@
     <fieldset class="settings-group">
       <legend>Theme</legend>
       <div class="theme-options">
-        <button type="button" class="timing-option theme-option" data-theme-option="wheat" aria-pressed="true"><span class="theme-swatch" aria-hidden="true"></span>Golden Wheatfield</button>
-        <button type="button" class="timing-option theme-option" data-theme-option="pink" aria-pressed="false"><span class="theme-swatch" aria-hidden="true"></span>Pink</button>
-        <button type="button" class="timing-option theme-option" data-theme-option="business" aria-pressed="false"><span class="theme-swatch" aria-hidden="true"></span>Business Blue</button>
-        <button type="button" class="timing-option theme-option" data-theme-option="forest" aria-pressed="false"><span class="theme-swatch" aria-hidden="true"></span>Forest Green</button>
-        <button type="button" class="timing-option theme-option" data-theme-option="morning" aria-pressed="false"><span class="theme-swatch" aria-hidden="true"></span>Morning Light</button>
+        <button type="button" class="timing-option theme-option" data-theme-option="morning" aria-pressed="true"><span class="theme-swatch" aria-hidden="true"></span>Morning Light</button>
         <button type="button" class="timing-option theme-option" data-theme-option="coast" aria-pressed="false"><span class="theme-swatch" aria-hidden="true"></span>Coastal Sky</button>
         <button type="button" class="timing-option theme-option" data-theme-option="blossom" aria-pressed="false"><span class="theme-swatch" aria-hidden="true"></span>Sunlit Blooms</button>
         <button type="button" class="timing-option theme-option" data-theme-option="bamboo" aria-pressed="false"><span class="theme-swatch" aria-hidden="true"></span>Bamboo Breeze</button>
+        <button type="button" class="timing-option theme-option" data-theme-option="wheat" aria-pressed="false"><span class="theme-swatch" aria-hidden="true"></span>Golden Wheatfield</button>
+        <button type="button" class="timing-option theme-option" data-theme-option="pink" aria-pressed="false"><span class="theme-swatch" aria-hidden="true"></span>Pink</button>
+        <button type="button" class="timing-option theme-option" data-theme-option="business" aria-pressed="false"><span class="theme-swatch" aria-hidden="true"></span>Business Blue</button>
+        <button type="button" class="timing-option theme-option" data-theme-option="forest" aria-pressed="false"><span class="theme-swatch" aria-hidden="true"></span>Forest Green</button>
       </div>
     </fieldset>
     <fieldset class="settings-group">
@@ -1417,7 +1417,7 @@
   const themeColor = document.querySelector('meta[name="theme-color"]');
 
   function applyTheme(theme) {
-    const selected = themeButtons.some(button => button.dataset.themeOption === theme) ? theme : "wheat";
+    const selected = themeButtons.some(button => button.dataset.themeOption === theme) ? theme : "morning";
     document.documentElement.dataset.theme = selected;
     for (const button of themeButtons) {
       button.setAttribute("aria-pressed", button.dataset.themeOption === selected);
