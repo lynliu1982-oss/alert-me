@@ -214,3 +214,11 @@
 - 自测：选择器顺序断言、渐变原值在位、默认回退 morning、整页内联脚本语法全过；解析代码本次零改动（diff 仅 CSS/选择器按钮/版本号）；预览图按原渐变渲染亲眼核对（左上桃、左薰衣草、右上天蓝、右下薄荷）。
 - 构建 51481348882，2026-12-24 09:25 上传（北京时间），VALID，preReleaseVersion 1.0.7，已进外部组「测试」（组侧读回，组内共 46 个构建）；beta 审核已提交 WAITING_FOR_REVIEW（新 train 首构建，外部测试者待 beta 过后可装）。运行：https://github.com/lynliu1982-oss/alert-me/actions/runs/51481348882 。**未提交 App Store 审核**，等用户点头。
 - 待真机验证：设置里选 Pastel Canvas 后背景与文字快剪一致、控件毛玻璃、文字可读；默认仍 Morning Light。
+
+### 2027-01-01 使用计数14字段，TestFlight构建53158511358（版本1.0.7）
+- 用户令（经上线先生）：Reminder使用计数，同万能尺逻辑——每App单独库、字段即按钮、设备号钥匙串随机UUID、一行一设备一天、离线本地存、增量批量上传batch_id去重。后端POST https://voicebrain.duckdns.org/usage/reminder（health实测200），规格：{"device_id","batch_id","rows":[{"date":"本地yyyy-MM-dd","counts":{增量}}]}，最多31行、单字段上限10000、200后清零、未知字段整批400、限流120/小时/设备。主题名单对代码核过9个无出入并同步后端；app_launch/app_store_review/paywall_close三字段均等后端确认加列实测200后才启用上传。
+- 字段14个：app_launch（冷启动一次，切后台/WebView重载不算——原生UsagePlugin进程内静态标志首调才true）、new_reminder（手动Add Event编辑器新建含多时间拆槽、底部输入/语音发送新建，各按一次创建动作记1，折叠多槽记1，编辑/加时间槽/转换不记）、app_store_review（点评价卡「去 App Store 评价」按钮记1，review-kit.js rate.onclick）、paywall+paywall_close（预留恒0，现无付费墙）、theme_morning_light/coastal_sky/sunlit_blooms/bamboo_breeze/pastel_canvas/golden_wheatfield/pink/business_blue/forest_green（设置点主题记对应字段，代码key morning/coast/blossom/bamboo/cut/wheat/pink/business/forest）。
+- 提交9e5dfe1（计数主体+UsagePlugin.swift钥匙串设备号，project.pbxproj四处注册，桥注册）+701c850（app_store_review+paywall_close）。客户端：pending增量存localStorage alterme-usage-v1跨天分行，在途批次持久化同batch_id重试、200后只扣快照（期间新计数进下一批），启动+每5分钟上传，无授权弹窗。其他功能未动；alarms.js未动，闹钟变金修复d3d06ce仍未带入。
+- 自测：抽真实计数代码模拟——冷启动app_launch=1、主题pink/cut、新建×2入pending；离线上传失败保留同batch_id重试；恢复后200只扣快照、剩余进新batch、最终清零；字段14含paywall/paywall_close预留；整页脚本+review-kit语法过；解析代码零改动。
+- 构建53158511358，2027-01-01 23:35上传（北京时间），ASC VALID，head 701c850，已进外部组「测试」，beta APPROVED/IN_BETA_TESTING外部可装。运行https://github.com/lynliu1982-oss/alert-me/actions/runs/53158511358（release+verify全绿；先派的53158220567因追加字段在排队时取消）。**未提交正式审核**：用户更正计数改完后提正式版上线，由上线先生核最新构建、改隐私申报（ASC隐私问卷+隐私政策须申报使用数据/设备标识）后提交，本会话不自提。
+- 待真机验证：冷启动计数、切后台回来不重复计、选主题/新建/点评分后后端行数、离线新建联网补传不重复。
