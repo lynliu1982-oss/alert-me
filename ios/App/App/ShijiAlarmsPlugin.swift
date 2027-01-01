@@ -13,6 +13,7 @@ class ShijiBridgeViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(ShijiCalendarPlugin())
         bridge?.registerPluginInstance(ShijiWeatherPlugin())
         bridge?.registerPluginInstance(ReviewKitPlugin())
+        bridge?.registerPluginInstance(UsagePlugin())
         bridge?.registerPluginInstance(ShijiSubscriptionPlugin())
     }
 }

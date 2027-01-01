@@ -1430,6 +1430,91 @@
     }
   }
   document.title = tr(document.title);
+
+  // Usage counting: per-button fields, one row per device per local day.
+  // Counts accumulate offline in localStorage as deltas; a persisted
+  // in-flight batch (same batch_id on retry) is subtracted only after the
+  // server answers 200, so retries never double count.
+  const usageFields = ["paywall","new_reminder","app_launch","theme_morning_light","theme_coastal_sky","theme_sunlit_blooms","theme_bamboo_breeze","theme_pastel_canvas","theme_golden_wheatfield","theme_pink","theme_business_blue","theme_forest_green"];
+  const usageThemeField = {morning:"theme_morning_light",coast:"theme_coastal_sky",blossom:"theme_sunlit_blooms",bamboo:"theme_bamboo_breeze",cut:"theme_pastel_canvas",wheat:"theme_golden_wheatfield",pink:"theme_pink",business:"theme_business_blue",forest:"theme_forest_green"};
+  const usageKey = "alterme-usage-v1";
+  const usageDateFormat = new Intl.DateTimeFormat("en-CA", { year:"numeric", month:"2-digit", day:"2-digit" });
+  let usageState;
+  try { usageState = JSON.parse(localStorage.getItem(usageKey)) || {}; } catch { usageState = {}; }
+  if (!usageState.pending || typeof usageState.pending !== "object") usageState.pending = {};
+  let usageDeviceId = null;
+  let usageUploading = false;
+  function usageSave() {
+    try { localStorage.setItem(usageKey, JSON.stringify(usageState)); } catch {}
+  }
+  function usageCount(field) {
+    if (!usageFields.includes(field)) return;
+    const date = usageDateFormat.format(new Date());
+    const row = usageState.pending[date] || (usageState.pending[date] = {});
+    row[field] = Math.min(10000, (row[field] || 0) + 1);
+    usageSave();
+  }
+  async function usageUpload() {
+    if (usageUploading || !usageDeviceId) return;
+    if (!usageState.batch) {
+      const rows = Object.keys(usageState.pending).sort().slice(0, 31)
+        .map(date => ({ date, counts: Object.fromEntries(
+          Object.entries(usageState.pending[date]).filter(([f, n]) => usageFields.includes(f) && n > 0)) }))
+        .filter(row => Object.keys(row.counts).length);
+      if (!rows.length) return;
+      usageState.batch = { batch_id: reminderUsageUuid(), rows };
+      usageSave();
+    }
+    usageUploading = true;
+    try {
+      const response = await fetch("https://voicebrain.duckdns.org/usage/reminder", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ device_id: usageDeviceId, batch_id: usageState.batch.batch_id, rows: usageState.batch.rows })
+      });
+      if (!response.ok) return;
+      for (const row of usageState.batch.rows) {
+        const pending = usageState.pending[row.date];
+        if (!pending) continue;
+        for (const [field, n] of Object.entries(row.counts)) {
+          pending[field] = (pending[field] || 0) - n;
+          if (pending[field] <= 0) delete pending[field];
+        }
+        if (!Object.keys(pending).length) delete usageState.pending[row.date];
+      }
+      delete usageState.batch;
+      usageSave();
+    } catch {
+      // Offline or server error: keep the same batch for the next retry.
+    } finally {
+      usageUploading = false;
+    }
+  }
+  function reminderUsageUuid() {
+    if (typeof globalThis.crypto?.randomUUID === "function") return globalThis.crypto.randomUUID();
+    const bytes = globalThis.crypto.getRandomValues(new Uint8Array(16));
+    bytes[6] = (bytes[6] & 15) | 64; bytes[8] = (bytes[8] & 63) | 128;
+    const hex = Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
+    return [hex.slice(0,8),hex.slice(8,12),hex.slice(12,16),hex.slice(16,20),hex.slice(20)].join("-");
+  }
+  (async () => {
+    try {
+      const plugin = window.Capacitor?.Plugins?.Usage;
+      if (plugin?.identity) {
+        const info = await plugin.identity();
+        usageDeviceId = info.deviceId;
+        if (info.coldStart) usageCount("app_launch");
+      } else {
+        // Web preview fallback: local id, each page load is a cold start.
+        usageDeviceId = localStorage.getItem("alterme-usage-device") || reminderUsageUuid();
+        localStorage.setItem("alterme-usage-device", usageDeviceId);
+        usageCount("app_launch");
+      }
+    } catch {}
+    void usageUpload();
+    setInterval(() => void usageUpload(), 5 * 60 * 1000);
+  })();
+
   const settingsDialog = document.querySelector("#settings-dialog");
   const themeKey = "alterme-theme-v1";
   const themeButtons = [...settingsDialog.querySelectorAll("[data-theme-option]")];
@@ -1451,6 +1536,7 @@
       const theme = button.dataset.themeOption;
       localStorage.setItem(themeKey, theme);
       applyTheme(theme);
+      if (usageThemeField[theme]) usageCount(usageThemeField[theme]);
     });
   }
   const alarmDefaultKey = "alterme-alarm-default";
@@ -3039,6 +3125,7 @@
             ? { repeat:item.repeat, repeatInterval:item.repeatInterval } : {})
         }));
         reminders.push(...saved);
+        usageCount("new_reminder");
         manualItem = null;
         pendingPermissionPrompt = true;
         dialog.close();
@@ -3047,7 +3134,7 @@
       }
     }
     Object.assign(existing, item, { todo, urgent, example:false });
-    if (existing === manualItem) { reminders.push(existing); manualItem = null; if (!todo) pendingPermissionPrompt = true; }
+    if (existing === manualItem) { reminders.push(existing); usageCount("new_reminder"); manualItem = null; if (!todo) pendingPermissionPrompt = true; }
     const saved = [existing];
     if (!todo) appendReminderTimes(existing, times, urgent, saved);
     dialog.close();
@@ -4218,6 +4305,7 @@
     const items = prepared.map(item => ({...item,id:reminderId(),paused:false}));
     if (items.some(item => item.urgent) && (!await allowAlarmAction() || phrase.value.trim() !== text)) return;
     reminders.push(...items);
+    usageCount("new_reminder");
     if (items.some(item => !item.todo)) pendingPermissionPrompt = true;
     phrase.value = "";
     phrase.blur();
