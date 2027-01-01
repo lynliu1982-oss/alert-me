@@ -75,6 +75,7 @@ export function attachReviewKit(native, before, locale) {
     native.dismiss().catch(console.error);
   };
   rate.onclick = async () => {
+    window.usageCount?.("app_store_review");
     rate.disabled = true;
     error.hidden = true;
     try {

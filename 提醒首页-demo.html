@@ -1435,7 +1435,7 @@
   // Counts accumulate offline in localStorage as deltas; a persisted
   // in-flight batch (same batch_id on retry) is subtracted only after the
   // server answers 200, so retries never double count.
-  const usageFields = ["paywall","new_reminder","app_launch","theme_morning_light","theme_coastal_sky","theme_sunlit_blooms","theme_bamboo_breeze","theme_pastel_canvas","theme_golden_wheatfield","theme_pink","theme_business_blue","theme_forest_green"];
+  const usageFields = ["paywall","paywall_close","app_store_review","new_reminder","app_launch","theme_morning_light","theme_coastal_sky","theme_sunlit_blooms","theme_bamboo_breeze","theme_pastel_canvas","theme_golden_wheatfield","theme_pink","theme_business_blue","theme_forest_green"];
   const usageThemeField = {morning:"theme_morning_light",coast:"theme_coastal_sky",blossom:"theme_sunlit_blooms",bamboo:"theme_bamboo_breeze",cut:"theme_pastel_canvas",wheat:"theme_golden_wheatfield",pink:"theme_pink",business:"theme_business_blue",forest:"theme_forest_green"};
   const usageKey = "alterme-usage-v1";
   const usageDateFormat = new Intl.DateTimeFormat("en-CA", { year:"numeric", month:"2-digit", day:"2-digit" });
@@ -1454,6 +1454,7 @@
     row[field] = Math.min(10000, (row[field] || 0) + 1);
     usageSave();
   }
+  window.usageCount = usageCount;
   async function usageUpload() {
     if (usageUploading || !usageDeviceId) return;
     if (!usageState.batch) {
